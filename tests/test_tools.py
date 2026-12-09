@@ -282,6 +282,12 @@ class SessionCap(Base):
         self.svc.write_text(json.dumps({"url": "http://127.0.0.1:1", "password": "x"}))
         self.assertEqual(self.run_tool("session-cap").returncode, 3)
 
+    def test_invalid_match_regex_is_usage_error(self):
+        self.fake.active = {"a": {}}
+        r = self.run_tool("session-cap", "--match", "(")
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+
 
 class QuotaWait(unittest.TestCase):
     @classmethod
