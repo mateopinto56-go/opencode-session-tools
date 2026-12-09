@@ -99,7 +99,10 @@ def main(argv=None):
     if event is None:
         return finish("timeout", 124)
     now = dt.datetime.now()
-    log = state_dir() / "wake-log.jsonl"
+    try:
+        log = state_dir() / "wake-log.jsonl"
+    except OSError as e:
+        return finish("error", 1, reason=str(e)[:200])
     hist = [r for r in history(log) if r.get("session") == a.session and r.get("result") in ("sent", "queued")]
 
     def recent(minutes):
