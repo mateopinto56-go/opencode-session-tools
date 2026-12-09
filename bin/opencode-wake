@@ -83,6 +83,10 @@ def main(argv=None):
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
+    if a.after_pid is not None and a.after_pid <= 0:
+        ap.error("--after-pid must be a positive process id")
+    if sum(1 for t in (a.after_pid, a.after_file, a.after_line) if t) > 1:
+        ap.error("give at most one of --after-pid, --after-file, --after-line")
 
     def finish(result, code, **extra):
         if a.json:

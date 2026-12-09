@@ -218,6 +218,13 @@ class Wake(Base):
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-line", log, "BUILD FAILED", "--timeout", "20")
         self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("BUILD FAILED", self.posts()[-1][2]["text"])
 
+    def test_after_pid_zero_and_combined_triggers_are_usage_errors(self):
+        r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-pid", "0")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-pid", "99999", "--after-file", self.tmp / "x")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertEqual(self.posts(), [])
+
     def test_after_pid_and_timeout(self):
         p = subprocess.Popen(["sleep", "30"])
         try:
