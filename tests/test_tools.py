@@ -235,6 +235,13 @@ class Wake(Base):
         q = subprocess.Popen(["true"]); q.wait()
         self.assertEqual(self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-pid", q.pid, "--timeout", "10").returncode, 0)
 
+    def test_unusable_state_dir_is_error_exit_1(self):
+        blocker = self.tmp / "not-a-dir"; blocker.write_text("x")
+        r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", env={"OPENCODE_TOOLS_STATE": str(blocker)})
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertEqual(self.posts(), [])
+
     def test_service_down_is_error_exit_1(self):
         self.svc.write_text(json.dumps({"url": "http://127.0.0.1:1", "password": "x"}))
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi")
