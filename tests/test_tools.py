@@ -160,6 +160,18 @@ class Client(Base):
     def test_repr_hides_credential(self):
         self.assertNotIn(PASSWORD, repr(ost_client.Api(self.svc)))
 
+    def test_malformed_service_file_shape_is_a_clean_error(self):
+        for content in ('[1, 2]', '{"url": "%s", "password": null}' % self.fake.url):
+            self.svc.write_text(content)
+            with self.assertRaises(ost_client.ServiceError):
+                ost_client.Api(self.svc)
+            r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi")
+            self.assertEqual(r.returncode, 1, r.stderr)
+            self.assertNotIn("Traceback", r.stderr)
+            r = self.run_tool("session-cap")
+            self.assertEqual(r.returncode, 3, r.stderr)
+            self.assertNotIn("Traceback", r.stderr)
+
     def test_wrong_password_is_an_error(self):
         self.svc.write_text(json.dumps({"url": self.fake.url, "password": "nope"}))
         with self.assertRaises(ost_client.ServiceError):
