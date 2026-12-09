@@ -255,6 +255,29 @@ class GoalResume(Base):
 
 
 class SessionCap(Base):
+    def test_bad_environment_cap_is_a_usage_error(self):
+        r = self.run_tool("session-cap", env={"SESSION_CAP": "abc"})
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("SESSION_CAP must be a whole number", r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertEqual(self.fake.requests, [])
+
+    def test_help_ignores_bad_environment_cap(self):
+        r = self.run_tool("session-cap", "--help", env={"SESSION_CAP": "abc"})
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("SESSION_CAP", r.stdout)
+        self.assertEqual(self.fake.requests, [])
+
+    def test_explicit_cap_overrides_bad_environment_cap(self):
+        r = self.run_tool("session-cap", "--cap", "7", "--json", env={"SESSION_CAP": "abc"})
+        self.assertEqual(r.returncode, 0)
+        self.assertEqual(json.loads(r.stdout)["cap"], 7)
+
+    def test_reads_cap_from_environment(self):
+        r = self.run_tool("session-cap", "--json", env={"SESSION_CAP": "7"})
+        self.assertEqual(r.returncode, 0)
+        self.assertEqual(json.loads(r.stdout)["cap"], 7)
+
     def test_room_and_cap(self):
         self.fake.active = {"a": {}, "b": {}}
         self.assertEqual(self.run_tool("session-cap", "--cap", "3").returncode, 0)
