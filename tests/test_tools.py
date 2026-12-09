@@ -218,6 +218,20 @@ class Wake(Base):
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-line", log, "BUILD FAILED", "--timeout", "20")
         self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("BUILD FAILED", self.posts()[-1][2]["text"])
 
+    def test_after_line_matches_a_line_written_in_two_pieces(self):
+        log = self.tmp / "app.log"; log.write_text("old\n")
+        def write():
+            time.sleep(0.7)
+            with open(log, "a") as fh:
+                fh.write("BUILD FA"); fh.flush()
+            time.sleep(1.2)
+            with open(log, "a") as fh:
+                fh.write("ILED\n")
+        threading.Thread(target=write).start()
+        r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-line", log, "BUILD FAILED", "--timeout", "6", "--dry-run")
+        self.assertNotEqual(r.returncode, 124, r.stdout)
+        self.assertFalse(r.stdout.startswith("timeout"), r.stdout)
+
     def test_after_pid_and_timeout(self):
         p = subprocess.Popen(["sleep", "30"])
         try:

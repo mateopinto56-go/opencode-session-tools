@@ -30,7 +30,7 @@ def history(path):
 def wait_event(args, poll=0.5):
     """Block until the trigger fires. Returns the event text, or None on timeout."""
     deadline = time.time() + args.timeout if args.timeout else None
-    pos = 0
+    pos, carry = 0, ""
     if args.after_line:
         try:
             pos = os.path.getsize(args.after_line[0])
@@ -54,7 +54,10 @@ def wait_event(args, poll=0.5):
                     fh.seek(pos)
                     chunk = fh.read()
                     pos = fh.tell()
-                for line in chunk.splitlines():
+                # a writer may flush half a line: keep the unfinished tail and join it with the next read
+                lines = (carry + chunk).split("\n")
+                carry = lines.pop()
+                for line in lines + [carry]:
                     if re.search(rx, line):
                         return line[:300]
             except OSError:
