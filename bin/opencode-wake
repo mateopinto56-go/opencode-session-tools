@@ -83,6 +83,11 @@ def main(argv=None):
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
+    if a.after_line:
+        try:
+            re.compile(a.after_line[1])
+        except re.error as e:
+            ap.error("invalid --after-line regex: %s" % e)
 
     def finish(result, code, **extra):
         if a.json:
