@@ -6,6 +6,7 @@
 Counts the sessions in the service's active set. With --match, only those whose session record
 (as JSON text) matches the regular expression (for example a model name) are counted.
 It never touches a session. Meant to be run before launching one more parallel agent.
+The cap defaults to the SESSION_CAP environment variable (10 if unset) when --cap is omitted.
 Exit codes: 0 there is room for one more; 1 the cap is reached; 124 --wait gave up; 2 usage; 3 service error.
 """
 import argparse, json, os, re, sys, time
@@ -23,13 +24,18 @@ def count(api, match=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="session-cap", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--cap", type=int, default=int(os.environ.get("SESSION_CAP", 10)))
+    ap.add_argument("--cap", type=int, default=None)
     ap.add_argument("--match")
     ap.add_argument("--wait", action="store_true")
     ap.add_argument("--max-min", type=float, default=0)
     ap.add_argument("--poll", type=float, default=20)
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
+    if a.cap is None:
+        try:
+            a.cap = int(os.environ.get("SESSION_CAP", "10"))
+        except ValueError:
+            ap.error("SESSION_CAP must be a whole number")
     deadline = time.time() + a.max_min * 60 if a.max_min else None
     try:
         api = Api()

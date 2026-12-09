@@ -282,6 +282,18 @@ class SessionCap(Base):
         self.svc.write_text(json.dumps({"url": "http://127.0.0.1:1", "password": "x"}))
         self.assertEqual(self.run_tool("session-cap").returncode, 3)
 
+    def test_invalid_session_cap_env(self):
+        self.env["SESSION_CAP"] = "abc"
+        h = self.run_tool("session-cap", "--help")
+        self.assertEqual(h.returncode, 0)
+        self.assertIn("session-cap", h.stdout)
+        self.assertNotIn("Traceback", h.stderr)
+
+        r = self.run_tool("session-cap")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("SESSION_CAP must be a whole number", r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+
 
 class QuotaWait(unittest.TestCase):
     @classmethod
