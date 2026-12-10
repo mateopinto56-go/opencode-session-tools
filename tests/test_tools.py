@@ -259,6 +259,30 @@ class Wake(Base):
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi")
         self.assertEqual(r.returncode, 1)
 
+    def test_damaged_wake_log_lines_ignored(self):
+        import datetime as dt
+        state = Path(self.env["OPENCODE_TOOLS_STATE"])
+        state.mkdir(parents=True, exist_ok=True)
+        self.env["TZ"] = "UTC"
+        now_iso = dt.datetime.now().isoformat(timespec="seconds")
+        lines = [
+            "not json",
+            "[1, 2]",
+            json.dumps({"ts": 12345, "session": "sess-a", "result": "sent"}),
+            json.dumps({"ts": "0001-01-01T00:00:00+01:00", "session": "sess-a", "result": "sent", "key": "k1"}),
+            json.dumps({"ts": "2026-12-07T10:00:00+00:00", "session": "sess-a", "result": "sent"}),
+            json.dumps({"ts": now_iso, "session": "sess-a", "result": "sent", "key": "k1"}),
+        ]
+        (state / "wake-log.jsonl").write_text("\n".join(lines) + "\n")
+        r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--key", "k1", "--dry-run")
+        self.assertEqual(r.returncode, 10)
+        self.assertIn("duplicate-key", r.stdout)
+        self.assertNotIn("Traceback", r.stderr)
+        r2 = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--key", "k2", "--dry-run")
+        self.assertEqual(r2.returncode, 0)
+        self.assertIn("dry-run", r2.stdout)
+        self.assertNotIn("Traceback", r2.stderr)
+
 
 class GoalResume(Base):
     def test_resumes_only_paused_goals(self):
