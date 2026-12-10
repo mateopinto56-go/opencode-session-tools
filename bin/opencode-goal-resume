@@ -26,11 +26,18 @@ def main(argv=None):
     a = ap.parse_args(argv)
     ids = list(a.sessions)
     if a.file:
-        with open(a.file) as fh:
-            ids += [l.split("#")[0].strip() for l in fh if l.split("#")[0].strip()]
+        try:
+            with open(a.file) as fh:
+                ids += [l.split("#")[0].strip() for l in fh if l.split("#")[0].strip()]
+        except (OSError, UnicodeError) as e:
+            ap.error("cannot read --file %s: %s" % (a.file, e))
     if not ids:
         ap.error("give at least one session id")
-    api = Api()
+    try:
+        api = Api()
+    except (ServiceError, OSError, KeyError, ValueError) as e:
+        print("error: %s" % e, file=sys.stderr)
+        return 1
     errors = 0
     for sid in dict.fromkeys(ids):
         try:
