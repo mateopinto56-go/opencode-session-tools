@@ -20,6 +20,16 @@ export PATH="$PWD/bin:$PATH"
 
 Python 3.8+. The tools read the service description from `~/.local/state/opencode/service.json` (`{"url": "http://127.0.0.1:PORT", "password": "..."}`); change it with `OPENCODE_SERVICE_JSON`. State (logs for the guards) goes to `~/.local/state/opencode-session-tools` (`OPENCODE_TOOLS_STATE`). The credential never leaves the process: it is not printed or logged, and non-loopback URLs are refused. See `examples/` for sample files.
 
+## We install it for you
+
+Rather not set it up yourself? We can do it for you:
+
+- connect the tools to your OpenCode server: wake-ups when a process ends, a file appears or a log line matches, goal resume after restarts, quota waits and a session cap;
+- set the guards (debounce, daily caps, idempotency keys) for your workload;
+- leave it tested, documented and handed over to your team.
+
+Tell us what you run today and you get scope and timeline before any work starts: [We install it for you](https://github.com/mateopinto56-go/agent-ops-toolkit/blob/main/docs/lo-instalamos.md?utm_source=github&utm_medium=readme&utm_campaign=opencode-session-tools).
+
 ## Examples
 
 ```sh
@@ -51,7 +61,3 @@ bash tests/run.sh
 ## License
 
 MIT, see [LICENSE](LICENSE).
-
----
-
-Want it set up for you? → [We install it for you](https://github.com/mateopinto56-go/agent-ops-toolkit/blob/main/docs/lo-instalamos.md?utm_source=github&utm_medium=readme&utm_campaign=opencode-session-tools)
