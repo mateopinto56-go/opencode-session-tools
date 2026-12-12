@@ -20,6 +20,16 @@ export PATH="$PWD/bin:$PATH"
 
 Python 3.8+. Las herramientas leen la descripción del servicio de `~/.local/state/opencode/service.json` (`{"url": "http://127.0.0.1:PUERTO", "password": "..."}`); cámbialo con `OPENCODE_SERVICE_JSON`. El estado (registros de los frenos) va a `~/.local/state/opencode-session-tools` (`OPENCODE_TOOLS_STATE`). La credencial no sale del proceso: no se imprime ni se registra, y se rechazan las URL que no sean loopback. Hay archivos de ejemplo en `examples/`.
 
+## Lo instalamos por ti
+
+¿Prefieres no montarlo tú? Lo hacemos por ti:
+
+- conectamos las herramientas a tu servidor de OpenCode: avisos cuando termina un proceso, aparece un archivo o una línea de log coincide, reanudar goals tras un reinicio, esperas de cuota y tope de sesiones;
+- ajustamos las guardas (antirrebote, topes diarios, claves de idempotencia) a tu carga de trabajo;
+- lo dejamos probado, documentado y entregado a tu equipo.
+
+Cuéntanos qué usas hoy y te respondemos con alcance y plazo antes de empezar: [Lo instalamos por ti](https://github.com/mateopinto56-go/agent-ops-toolkit/blob/main/docs/lo-instalamos.md?utm_source=github&utm_medium=readme&utm_campaign=opencode-session-tools).
+
 ## Ejemplos
 
 ```sh
@@ -51,7 +61,3 @@ bash tests/run.sh
 ## Licencia
 
 MIT, ver [LICENSE](LICENSE).
-
----
-
-¿Lo quieres montado en tu equipo o negocio? → [Lo instalamos por ti](https://github.com/mateopinto56-go/agent-ops-toolkit/blob/main/docs/lo-instalamos.md?utm_source=github&utm_medium=readme&utm_campaign=opencode-session-tools)
