@@ -281,6 +281,7 @@ class Wake(Base):
             r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-line", log, rx, "--timeout", "1")
             self.assertEqual(r.returncode, 2, r.stderr)
             self.assertNotIn("Traceback", r.stderr)
+            self.assertIn("invalid --after-line regex:", r.stderr)
 
     def test_after_pid_and_timeout(self):
         p = subprocess.Popen(["sleep", "30"])
