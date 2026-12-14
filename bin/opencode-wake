@@ -102,7 +102,7 @@ def main(argv=None):
     if a.after_line:
         try:
             re.compile(a.after_line[1])
-        except Exception as e:   # any failure to compile the pattern (re.error, OverflowError, RecursionError, ValueError) is a usage error
+        except (re.error, OverflowError, RecursionError, ValueError) as e:   # the ways compiling a bad pattern fails
             ap.error("invalid --after-line regex: %s" % e)
 
     def finish(result, code, **extra):
