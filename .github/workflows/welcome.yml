@@ -7,36 +7,43 @@ on:
 permissions: {}
 jobs:
   greet-issue:
-    if: github.event_name == 'issues'
+    if: github.event_name == 'issues' && github.event.issue.user.type != 'Bot'
     runs-on: ubuntu-latest
     permissions:
       issues: write
-      pull-requests: read
     steps:
-      - uses: actions/first-interaction@1c4688942c71f71d4f5502a26ea67c331730fa4d  # v3.1.0
-        with:
-          issue_message: |
-            Thanks for opening an issue in opencode-session-tools.
-            Contributing guide:
-            https://github.com/mateopinto56-go/opencode-session-tools/blob/main/CONTRIBUTING.md
-          pr_message: |
-            Thanks for your pull request to opencode-session-tools.
-            Contributing guide:
-            https://github.com/mateopinto56-go/opencode-session-tools/blob/main/CONTRIBUTING.md
+      - name: Greet first-time issue authors
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+          AUTHOR: ${{ github.event.issue.user.login }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          previous=$(gh api -X GET "repos/$REPO/issues" -f state=all -f creator="$AUTHOR" -f per_page=100 --paginate \
+            --jq ".[] | select(.pull_request == null and .number < $NUMBER) | .number" | wc -l)
+          if [ "$previous" -eq 0 ]; then
+            gh api "repos/$REPO/issues/$NUMBER/comments" \
+              -f body="Thanks for opening your first issue in ${REPO#*/}. Contributing guide: https://github.com/$REPO/blob/$BRANCH/CONTRIBUTING.md"
+          fi
   greet-pr:
-    if: github.event_name == 'pull_request_target'
+    if: github.event_name == 'pull_request_target' && github.event.pull_request.user.type != 'Bot'
     runs-on: ubuntu-latest
     permissions:
       issues: read
       pull-requests: write
     steps:
-      - uses: actions/first-interaction@1c4688942c71f71d4f5502a26ea67c331730fa4d  # v3.1.0
-        with:
-          issue_message: |
-            Thanks for opening an issue in opencode-session-tools.
-            Contributing guide:
-            https://github.com/mateopinto56-go/opencode-session-tools/blob/main/CONTRIBUTING.md
-          pr_message: |
-            Thanks for your pull request to opencode-session-tools.
-            Contributing guide:
-            https://github.com/mateopinto56-go/opencode-session-tools/blob/main/CONTRIBUTING.md
+      - name: Greet first-time pull request authors
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          previous=$(gh api -X GET "repos/$REPO/issues" -f state=all -f creator="$AUTHOR" -f per_page=100 --paginate \
+            --jq ".[] | select(.pull_request != null and .number < $NUMBER) | .number" | wc -l)
+          if [ "$previous" -eq 0 ]; then
+            gh api "repos/$REPO/issues/$NUMBER/comments" \
+              -f body="Thanks for your first pull request to ${REPO#*/}. Contributing guide: https://github.com/$REPO/blob/$BRANCH/CONTRIBUTING.md"
+          fi
