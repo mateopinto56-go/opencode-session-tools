@@ -7,6 +7,8 @@ body:
       value: |
         Thanks for taking the time to report a bug. For security problems, use the
         private report described in SECURITY.md instead of a public issue.
+
+        Remove all secrets, tokens, credentials, personal data and other sensitive information from commands, inputs and logs before submitting.
   - type: input
     id: version
     attributes:
@@ -50,7 +52,7 @@ body:
     id: actual
     attributes:
       label: Actual output
-      description: Paste the full output, including any error message.
+      description: Paste the relevant output, including any error message, after removing secrets and personal data.
       render: text
     validations:
       required: true

@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest published version (the `main` branch) receives security fixes.
+Security reports are considered for the current state of the default branch on a best-effort basis. Security fixes and backports are not guaranteed.
 
 ## Reporting a vulnerability
 
@@ -14,6 +14,5 @@ Do not open a public issue for security problems.
 
 ## What to expect
 
-This is a single-maintainer project. Reports are acknowledged and handled on a
-best-effort basis, within a reasonable time; there are no fixed response times.
+Reports are reviewed on a best-effort basis. No acknowledgement, response time or resolution is guaranteed.
 There is no bug bounty and no paid reward for reports.
