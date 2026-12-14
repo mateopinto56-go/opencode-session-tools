@@ -160,6 +160,18 @@ class Client(Base):
     def test_repr_hides_credential(self):
         self.assertNotIn(PASSWORD, repr(ost_client.Api(self.svc)))
 
+    def test_malformed_service_file_shape_is_a_clean_error(self):
+        for content in ('[1, 2]', '{"url": "%s", "password": null}' % self.fake.url):
+            self.svc.write_text(content)
+            with self.assertRaises(ost_client.ServiceError):
+                ost_client.Api(self.svc)
+            r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi")
+            self.assertEqual(r.returncode, 1, r.stderr)
+            self.assertNotIn("Traceback", r.stderr)
+            r = self.run_tool("session-cap")
+            self.assertEqual(r.returncode, 3, r.stderr)
+            self.assertNotIn("Traceback", r.stderr)
+
     def test_wrong_password_is_an_error(self):
         self.svc.write_text(json.dumps({"url": self.fake.url, "password": "nope"}))
         with self.assertRaises(ost_client.ServiceError):
@@ -218,6 +230,12 @@ class Wake(Base):
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-line", log, "BUILD FAILED", "--timeout", "20")
         self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("BUILD FAILED", self.posts()[-1][2]["text"])
 
+    def test_after_pid_zero_and_combined_triggers_are_usage_errors(self):
+        r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-pid", "0")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-pid", "99999", "--after-file", self.tmp / "x")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertEqual(self.posts(), [])
     def test_after_line_matches_a_line_written_in_two_pieces(self):
         log = self.tmp / "app.log"; log.write_text("old\n")
         def write():
@@ -241,6 +259,13 @@ class Wake(Base):
             p.kill(); p.wait()
         q = subprocess.Popen(["true"]); q.wait()
         self.assertEqual(self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-pid", q.pid, "--timeout", "10").returncode, 0)
+
+    def test_unusable_state_dir_is_error_exit_1(self):
+        blocker = self.tmp / "not-a-dir"; blocker.write_text("x")
+        r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", env={"OPENCODE_TOOLS_STATE": str(blocker)})
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertEqual(self.posts(), [])
 
     def test_service_down_is_error_exit_1(self):
         self.svc.write_text(json.dumps({"url": "http://127.0.0.1:1", "password": "x"}))
@@ -295,6 +320,12 @@ class SessionCap(Base):
     def test_service_error_is_3(self):
         self.svc.write_text(json.dumps({"url": "http://127.0.0.1:1", "password": "x"}))
         self.assertEqual(self.run_tool("session-cap").returncode, 3)
+
+    def test_invalid_match_regex_is_usage_error(self):
+        self.fake.active = {"a": {}}
+        r = self.run_tool("session-cap", "--match", "(")
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
 
 
 class QuotaWait(unittest.TestCase):
