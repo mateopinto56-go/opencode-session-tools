@@ -277,7 +277,7 @@ class Wake(Base):
 
     def test_after_line_invalid_regex_is_usage_error(self):
         log = self.tmp / "app.log"; log.write_text("x\n")
-        for rx in ("(", "a{4294967296}"):
+        for rx in ("(", "a{4294967296}", "(" * 1000, "a{" + "9" * 4301 + "}"):
             r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-line", log, rx, "--timeout", "1")
             self.assertEqual(r.returncode, 2, r.stderr)
             self.assertNotIn("Traceback", r.stderr)
