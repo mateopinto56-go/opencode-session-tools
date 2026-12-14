@@ -30,6 +30,11 @@ def main(argv=None):
     ap.add_argument("--poll", type=float, default=20)
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
+    if a.match:
+        try:
+            re.compile(a.match)
+        except re.error as e:
+            ap.error("--match is not a valid regular expression: %s" % e)
     deadline = time.time() + a.max_min * 60 if a.max_min else None
     try:
         api = Api()
