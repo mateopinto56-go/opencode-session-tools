@@ -236,19 +236,44 @@ class Wake(Base):
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-pid", "99999", "--after-file", self.tmp / "x")
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertEqual(self.posts(), [])
+    def _wait_with_writes(self, log, rx, pieces, **const):
+        # deterministic: each poll's sleep appends the next piece, so every piece lands in its own read
+        import importlib.machinery, importlib.util, types
+        from unittest import mock
+        spec = importlib.util.spec_from_loader("ow", importlib.machinery.SourceFileLoader("ow", str(BIN / "opencode-wake")))
+        ow = importlib.util.module_from_spec(spec); spec.loader.exec_module(ow)
+        pieces = list(pieces)
+        def sleep(_):
+            if not pieces: raise TimeoutError("no match")
+            with open(log, "a") as fh: fh.write(pieces.pop(0))
+        args = types.SimpleNamespace(after_pid=None, after_file=None, after_line=(str(log), rx), timeout=None)
+        for k, v in const.items(): setattr(ow, k, v)
+        search = ow.re.search
+        def spy(rx_, line, *a): self.searched.append(line); return search(rx_, line, *a)
+        self.searched = []
+        with mock.patch.object(ow.time, "sleep", sleep), mock.patch.object(ow.re, "search", spy):
+            return ow.wait_event(args)
     def test_after_line_matches_a_line_written_in_two_pieces(self):
         log = self.tmp / "app.log"; log.write_text("old\n")
-        def write():
-            time.sleep(0.7)
-            with open(log, "a") as fh:
-                fh.write("BUILD FA"); fh.flush()
-            time.sleep(1.2)
-            with open(log, "a") as fh:
-                fh.write("ILED\n")
-        threading.Thread(target=write).start()
-        r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-line", log, "BUILD FAILED", "--timeout", "6", "--dry-run")
-        self.assertNotEqual(r.returncode, 124, r.stdout)
-        self.assertFalse(r.stdout.startswith("timeout"), r.stdout)
+        self.assertEqual(self._wait_with_writes(log, "^BUILD FAILED$", ["BUILD FA", "ILED\n"]), "BUILD FAILED")
+    def test_after_line_drops_an_overlong_unfinished_line(self):
+        # past MAX_TAIL the pending line is dropped whole: its end must not match on its own
+        log = self.tmp / "app.log"; log.write_text("old\n")
+        got = self._wait_with_writes(log, "^BUILD FAILED$", ["0123456789", "abc\nBUILD FA", "ILED\n"], MAX_TAIL=8)
+        self.assertEqual(got, "BUILD FAILED")
+        self.assertNotIn("0123456789abc", self.searched, "an overlong pending line was searched")
+        log2 = self.tmp / "app2.log"; log2.write_text("old\n")
+        with self.assertRaises(TimeoutError):
+            self._wait_with_writes(log2, "^abc$", ["0123456789", "abc\n"], MAX_TAIL=8)
+    def test_after_line_does_not_match_an_unfinished_line(self):
+        log = self.tmp / "app.log"; log.write_text("old\n")
+        with self.assertRaises(TimeoutError):
+            self._wait_with_writes(log, "^BUILD FAILED$", ["BUILD FAILED", " TEMPORARILY\n"])
+    def test_after_line_empty_pattern_needs_new_data(self):
+        # nothing written: an empty tail must not match a pattern such as ^$
+        log = self.tmp / "app.log"; log.write_text("old\n")
+        r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-line", log, "^$", "--timeout", "2", "--dry-run")
+        self.assertEqual(r.returncode, 124, r.stdout + r.stderr)
 
     def test_after_pid_and_timeout(self):
         p = subprocess.Popen(["sleep", "30"])
