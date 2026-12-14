@@ -86,6 +86,10 @@ def main(argv=None):
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
+    if a.after_pid is not None and a.after_pid <= 0:
+        ap.error("--after-pid must be a positive process id")
+    if sum(1 for t in (a.after_pid, a.after_file, a.after_line) if t) > 1:
+        ap.error("give at most one of --after-pid, --after-file, --after-line")
 
     def finish(result, code, **extra):
         if a.json:
@@ -98,7 +102,10 @@ def main(argv=None):
     if event is None:
         return finish("timeout", 124)
     now = dt.datetime.now()
-    log = state_dir() / "wake-log.jsonl"
+    try:
+        log = state_dir() / "wake-log.jsonl"
+    except OSError as e:
+        return finish("error", 1, reason=str(e)[:200])
     hist = [r for r in history(log) if r.get("session") == a.session and r.get("result") in ("sent", "queued")]
 
     def recent(minutes):
