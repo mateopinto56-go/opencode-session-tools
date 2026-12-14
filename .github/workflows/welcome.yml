@@ -1,0 +1,23 @@
+name: welcome
+on:
+  issues:
+    types: [opened]
+  pull_request_target:
+    types: [opened]
+permissions:
+  issues: write
+  pull-requests: write
+jobs:
+  greet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/first-interaction@1c4688942c71f71d4f5502a26ea67c331730fa4d  # v3.1.0
+        with:
+          issue_message: |
+            Thanks for opening your first issue in opencode-session-tools.
+            The contributing guide explains how changes are proposed and reviewed:
+            https://github.com/mateopinto56-go/opencode-session-tools/blob/main/CONTRIBUTING.md
+          pr_message: |
+            Thanks for your first pull request to opencode-session-tools.
+            The contributing guide explains how changes are proposed and reviewed:
+            https://github.com/mateopinto56-go/opencode-session-tools/blob/main/CONTRIBUTING.md

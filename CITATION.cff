@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "opencode-session-tools"
+abstract: >-
+  Small, dependency-free command-line tools that drive OpenCode agent sessions
+  through its local service API.
+authors:
+  - family-names: "Pinto"
+    given-names: "Mateo"
+repository-code: "https://github.com/mateopinto56-go/opencode-session-tools"
+license: "MIT"
