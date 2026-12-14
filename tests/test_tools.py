@@ -275,6 +275,14 @@ class Wake(Base):
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-line", log, "^$", "--timeout", "2", "--dry-run")
         self.assertEqual(r.returncode, 124, r.stdout + r.stderr)
 
+    def test_after_line_invalid_regex_is_usage_error(self):
+        log = self.tmp / "app.log"; log.write_text("x\n")
+        for rx in ("(", "a{4294967296}", "(" * 1000, "a{" + "9" * 4301 + "}"):
+            r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-line", log, rx, "--timeout", "1")
+            self.assertEqual(r.returncode, 2, r.stderr)
+            self.assertNotIn("Traceback", r.stderr)
+            self.assertIn("invalid --after-line regex:", r.stderr)
+
     def test_after_pid_and_timeout(self):
         p = subprocess.Popen(["sleep", "30"])
         try:

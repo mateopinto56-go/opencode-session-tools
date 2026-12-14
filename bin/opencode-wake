@@ -99,6 +99,12 @@ def main(argv=None):
     if sum(1 for t in (a.after_pid, a.after_file, a.after_line) if t) > 1:
         ap.error("give at most one of --after-pid, --after-file, --after-line")
 
+    if a.after_line:
+        try:
+            re.compile(a.after_line[1])
+        except (re.error, OverflowError, RecursionError, ValueError) as e:   # the ways compiling a bad pattern fails
+            ap.error("invalid --after-line regex: %s" % e)
+
     def finish(result, code, **extra):
         if a.json:
             print(json.dumps({"result": result, "session": a.session, **extra}))
