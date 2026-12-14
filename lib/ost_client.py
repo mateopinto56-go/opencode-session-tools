@@ -43,11 +43,16 @@ def state_dir():
 class Api:
     def __init__(self, path=None, retries=3, backoff=0.5):
         info = json.loads(Path(path or service_file()).read_text())
+        if not isinstance(info, dict):
+            raise ServiceError("the service file must hold a JSON object")
         url = str(info["url"]).rstrip("/")
         if not re.match(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$", url):
             raise ServiceError("the service is not local (only 127.0.0.1 or localhost is allowed)")
         self._url = url
-        token = base64.b64encode(("opencode:" + info.get("password", "")).encode()).decode()
+        password = info.get("password", "")
+        if not isinstance(password, str):
+            raise ServiceError("the service file has a password that is not a string")
+        token = base64.b64encode(("opencode:" + password).encode()).decode()
         self._headers = {"Authorization": "Basic " + token, "Content-Type": "application/json"}
         self.retries, self.backoff = retries, backoff
 
