@@ -16,7 +16,7 @@ jobs:
         with:
           issue_message: |
             Thanks for opening your first issue in opencode-session-tools.
-            The contributing guide explains how changes are proposed and reviewed:
+            Contributing guide:
             https://github.com/mateopinto56-go/opencode-session-tools/blob/main/CONTRIBUTING.md
   greet-pr:
     if: github.event_name == 'pull_request_target'
@@ -28,5 +28,5 @@ jobs:
         with:
           pr_message: |
             Thanks for your first pull request to opencode-session-tools.
-            The contributing guide explains how changes are proposed and reviewed:
+            Contributing guide:
             https://github.com/mateopinto56-go/opencode-session-tools/blob/main/CONTRIBUTING.md
