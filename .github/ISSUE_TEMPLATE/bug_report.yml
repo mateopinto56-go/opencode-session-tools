@@ -1,0 +1,64 @@
+name: Bug report
+description: Report something in opencode-session-tools that does not work as documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. For security problems, use the
+        private report described in SECURITY.md instead of a public issue.
+
+        Remove all secrets, tokens, credentials, personal data and other sensitive information from commands, inputs and logs before submitting.
+  - type: input
+    id: version
+    attributes:
+      label: opencode-session-tools version or commit
+      placeholder: e.g. main at abc1234
+    validations:
+      required: true
+  - type: input
+    id: runtime
+    attributes:
+      label: Python and OpenCode versions
+      placeholder: "e.g. Python 3.12, OpenCode 1.x"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS
+        - Linux
+        - Windows
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command you ran
+      description: The exact command or steps, with the input needed to reproduce.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected output
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual output
+      description: Paste the relevant output, including any error message, after removing secrets and personal data.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+    validations:
+      required: false

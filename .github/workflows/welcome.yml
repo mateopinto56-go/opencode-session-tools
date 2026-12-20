@@ -1,0 +1,51 @@
+name: welcome
+on:
+  issues:
+    types: [opened]
+  pull_request_target:
+    types: [opened]
+permissions: {}
+jobs:
+  greet-issue:
+    if: github.event_name == 'issues' && github.event.issue.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Greet first-time issue authors
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+          AUTHOR: ${{ github.event.issue.user.login }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          previous=$(gh api -X GET "repos/$REPO/issues" -f state=all -f creator="$AUTHOR" -f per_page=100 --paginate \
+            --jq ".[] | select(.pull_request == null and .number < $NUMBER) | .number" | wc -l)
+          if [ "$previous" -eq 0 ]; then
+            gh api "repos/$REPO/issues/$NUMBER/comments" \
+              -f body="Thanks for opening your first issue in ${REPO#*/}. Contributing guide: https://github.com/$REPO/blob/$BRANCH/CONTRIBUTING.md"
+          fi
+  greet-pr:
+    if: github.event_name == 'pull_request_target' && github.event.pull_request.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: read
+      pull-requests: write
+    steps:
+      - name: Greet first-time pull request authors
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          previous=$(gh api -X GET "repos/$REPO/issues" -f state=all -f creator="$AUTHOR" -f per_page=100 --paginate \
+            --jq ".[] | select(.pull_request != null and .number < $NUMBER) | .number" | wc -l)
+          if [ "$previous" -eq 0 ]; then
+            gh api "repos/$REPO/issues/$NUMBER/comments" \
+              -f body="Thanks for your first pull request to ${REPO#*/}. Contributing guide: https://github.com/$REPO/blob/$BRANCH/CONTRIBUTING.md"
+          fi
