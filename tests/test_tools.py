@@ -318,6 +318,14 @@ class Wake(Base):
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi")
         self.assertEqual(r.returncode, 1)
 
+    def test_damaged_log_records_are_skipped(self):
+        log = self.tmp / "state" / "wake-log.jsonl"; log.parent.mkdir(parents=True)
+        good = {"session": "sess-a", "result": "sent", "key": "k1", "ts": dt.datetime.now().astimezone().isoformat()}
+        log.write_text("\n".join(['[1, 2]', '{"ts": 12345, "session": "sess-a", "result": "sent"}', json.dumps(good)]) + "\n")
+        r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--key", "k1", "--dry-run")
+        self.assertEqual(r.returncode, 10, r.stdout + r.stderr)
+        self.assertIn("duplicate-key", r.stdout)
+
 
 class GoalResume(Base):
     def test_resumes_only_paused_goals(self):

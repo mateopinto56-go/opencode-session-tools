@@ -21,9 +21,11 @@ def history(path):
     out = []
     for line in path.read_text().splitlines():
         try:
-            out.append(json.loads(line))
+            record = json.loads(line)
         except ValueError:
-            pass
+            continue
+        if isinstance(record, dict):
+            out.append(record)
     return out
 
 
@@ -126,9 +128,12 @@ def main(argv=None):
         out = []
         for r in hist:
             try:
-                if dt.datetime.fromisoformat(r["ts"]) >= now - dt.timedelta(minutes=minutes):
+                ts = dt.datetime.fromisoformat(r["ts"])
+                if ts.tzinfo:
+                    ts = ts.astimezone().replace(tzinfo=None)   # compare in local time, like "now"
+                if ts >= now - dt.timedelta(minutes=minutes):
                     out.append(r)
-            except (KeyError, ValueError):
+            except (KeyError, TypeError, ValueError):
                 pass
         return out
 
