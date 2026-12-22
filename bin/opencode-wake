@@ -55,6 +55,8 @@ def wait_event(args, poll=0.5):
         elif args.after_line:
             f, rx = args.after_line
             try:
+                if os.path.getsize(f) < pos:   # truncated or rewritten: start over
+                    pos, carry = 0, ""
                 with open(f, "r", errors="replace") as fh:
                     fh.seek(pos)
                     chunk = fh.read()

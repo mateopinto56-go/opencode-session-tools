@@ -326,6 +326,12 @@ class Wake(Base):
         self.assertEqual(r.returncode, 10, r.stdout + r.stderr)
         self.assertIn("duplicate-key", r.stdout)
 
+    def test_after_line_sees_new_lines_after_truncation(self):
+        log = self.tmp / "rotated.log"; log.write_text("old line\n" * 200)
+        threading.Timer(0.7, lambda: log.write_text("READY\n")).start()
+        r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-line", log, "READY", "--timeout", "10")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
 
 class GoalResume(Base):
     def test_resumes_only_paused_goals(self):
