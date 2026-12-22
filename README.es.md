@@ -14,7 +14,7 @@ Herramientas de línea de comandos pequeñas y sin dependencias para sesiones de
 ## Instalación
 
 ```sh
-git clone <este repositorio> && cd opencode-session-tools && chmod +x bin/*
+git clone https://github.com/mateopinto56-go/opencode-session-tools.git && cd opencode-session-tools && chmod +x bin/*
 export PATH="$PWD/bin:$PATH"
 ```
 
