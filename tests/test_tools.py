@@ -328,8 +328,23 @@ class Wake(Base):
 
     def test_after_line_sees_new_lines_after_truncation(self):
         log = self.tmp / "rotated.log"; log.write_text("old line\n" * 200)
-        threading.Timer(0.7, lambda: log.write_text("READY\n")).start()
-        r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-line", log, "READY", "--timeout", "10")
+        done = threading.Event()
+
+        def keep_truncating():
+            # the tool notes the size when it starts, and a loaded machine can start it late: repeat long, then short
+            while not done.wait(1):
+                log.write_text("READY\n")
+                if done.wait(1):
+                    break
+                log.write_text("old line\n" * 200)
+
+        writer = threading.Thread(target=keep_truncating)
+        writer.start()
+        try:
+            r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-line", log, "READY", "--timeout", "20")
+        finally:
+            done.set()
+            writer.join()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 
