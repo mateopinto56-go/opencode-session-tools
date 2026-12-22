@@ -1,4 +1,4 @@
-import base64, datetime as dt, http.server, json, os, pty, select, signal, subprocess, sys, tempfile, threading, time, unittest
+import base64, contextlib, datetime as dt, http.server, io, json, os, pty, select, signal, subprocess, sys, tempfile, threading, time, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -784,6 +784,33 @@ print("SIGINT=%d" % len(n), flush=True); sys.exit(5)"""
         with mock.patch("builtins.open"), mock.patch.object(self.m.os, "tcgetpgrp", return_value=os.getpgrp()), \
              mock.patch.object(self.m.os, "getpgid", side_effect=ProcessLookupError):   # macOS, for an ended process
             self.assertTrue(self.m.terminal_reaches(12345))
+
+    def signalled_while_starting(self, signum, *command):
+        """Run main() here, with signum arriving inside Popen; returns its exit code, its errors and the seconds it took."""
+        real = subprocess.Popen
+
+        def popen(argv, *args, **kwargs):
+            child = real(argv, *args, **kwargs)
+            if argv == list(command):   # not ps
+                signal.raise_signal(signum)
+            return child
+        for s in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+            self.addCleanup(signal.signal, s, signal.getsignal(s))
+        errors, start = io.StringIO(), time.monotonic()
+        with mock.patch.object(self.m.subprocess, "Popen", popen), contextlib.redirect_stdout(io.StringIO()), \
+             contextlib.redirect_stderr(errors):
+            code = self.m.main(["--until", "+0", "--margin", "0", "--", *command])
+        return code, errors.getvalue(), time.monotonic() - start
+
+    def test_signal_that_cannot_be_passed_on_is_not_a_start_error(self):   # the command belongs to another user, as with sudo
+        with mock.patch.object(self.m.os, "kill", side_effect=PermissionError):
+            code, errors, _ = self.signalled_while_starting(signal.SIGTERM, "sleep", "1")
+        self.assertEqual((code, errors), (143, ""))
+
+    def test_ctrl_c_while_the_command_starts_stops_it(self):
+        with mock.patch.object(self.m, "terminal_reaches", return_value=True):
+            code, _, seconds = self.signalled_while_starting(signal.SIGINT, "sleep", "8")
+        self.assertEqual(code, 130); self.assertLess(seconds, 6, "the command ran to its end")
 
     def test_command_can_read_from_the_terminal(self):
         out, status = self.in_terminal([*self.NOW, "sh", "-c", "echo READY; read x; echo got-$x"], b"hello\n")

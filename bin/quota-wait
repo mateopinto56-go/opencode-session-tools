@@ -96,25 +96,26 @@ def run(cmd):
         return subprocess.run(cmd).returncode
     child, passed = None, []
 
-    def pass_on(signum, _frame=None):
+    def send(signum):
+        for pid in [child.pid] + descendants(child.pid):
+            try:
+                os.kill(pid, signum)
+            except OSError:   # already gone, or not ours
+                pass
+
+    def pass_on(signum, _frame):
         if child and signum == signal.SIGINT and terminal_reaches(child.pid):
             return
         passed.append(signum)
         if child:
-            others = descendants(child.pid)
-            child.send_signal(signum)
-            for pid in others:
-                try:
-                    os.kill(pid, signum)
-                except OSError:   # already gone, or not ours
-                    pass
+            send(signum)
 
     for signum in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
         if signal.getsignal(signum) != signal.SIG_IGN:   # nohup
             signal.signal(signum, pass_on)
     child = subprocess.Popen(cmd)
-    if passed:   # it came while the command was starting
-        pass_on(passed[0])
+    if passed:   # it came while the command was starting, which may have missed even a Ctrl-C
+        send(passed[0])
     code = child.wait()
     if passed:
         return 128 + passed[0]
