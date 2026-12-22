@@ -388,6 +388,14 @@ class GoalResume(Base):
     def test_no_sessions_is_usage_error(self):
         self.assertEqual(self.run_tool("opencode-goal-resume").returncode, 2)
 
+    def test_option_taken_as_session_id_is_usage_error(self):
+        lst = self.tmp / "list.txt"; lst.write_text("sess-p\n--dry-run\n")
+        for args in (("sess-p", "--", "--dry-run"), ("--file", lst)):
+            r = self.run_tool("opencode-goal-resume", *args)
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertIn("cannot start with -", r.stderr)
+            self.assertEqual(self.fake.requests, [], "nothing may be sent, not even for the valid id")
+
     def test_missing_list_file_is_a_usage_error(self):
         r = self.run_tool("opencode-goal-resume", "--file", self.tmp / "missing.txt")
         self.assertEqual(r.returncode, 2, r.stderr)

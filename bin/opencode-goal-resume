@@ -35,6 +35,8 @@ def main(argv=None):
             ap.error("cannot read --file: %s" % e)
     if not ids:
         ap.error("give at least one session id")
+    if any(s.startswith("-") for s in ids):
+        ap.error("a session id cannot start with -")
     try:
         api = None if a.dry_run else Api()   # no client at all in a dry run: nothing can be sent
     except (ServiceError, OSError, KeyError, ValueError) as e:
