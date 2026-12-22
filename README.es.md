@@ -2,7 +2,11 @@
 
 # opencode-session-tools
 
-Herramientas de línea de comandos pequeñas y sin dependencias para sesiones de agentes de [OpenCode](https://opencode.ai). Tres usan su **API de servicio local** (solo loopback); `quota-wait` funciona sola y no contacta con OpenCode. Las herramientas no llaman a un modelo por sí mismas, pero un mensaje de `opencode-wake` pone en marcha al agente, y consultar el estado de un goal o reanudarlo con `opencode-goal-resume` puede hacer lo mismo (su `--dry-run` no envía nada). Ese trabajo gasta tu cuota.
+Cuatro herramientas pequeñas de línea de comandos para quien deja sesiones de [OpenCode](https://opencode.ai) en marcha. Envían un mensaje a una sesión cuando ocurre algo, reanudan goals pausados, esperan a que vuelva la cuota y te dicen si cabe una sesión más.
+
+Las herramientas no llaman a un modelo por sí mismas, pero un mensaje de `opencode-wake` pone en marcha al agente y gasta tu cuota. `opencode-goal-resume` puede hacer lo mismo, incluso cuando solo consulta el estado de un goal; su `--dry-run` no envía nada.
+
+Tres hablan con la **API de servicio local** de OpenCode (solo loopback). `quota-wait` funciona sola y no contacta con OpenCode. No necesitan nada más que Python.
 
 | Herramienta | Qué hace |
 | --- | --- |
