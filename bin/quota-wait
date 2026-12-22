@@ -17,7 +17,9 @@ quota-wait got signal N and passed it on), or 127 if it cannot be started (one t
 wait); 2 usage. Names are never printed.
 While the command runs, SIGTERM, SIGHUP and SIGINT sent to quota-wait are passed on to it and to the processes it started
 (found with ps; without ps, only to the command), and quota-wait ends when the command does. With nohup, SIGHUP stays
-ignored. Ctrl-C reaches the command as if you had run it directly, with all the time it needs to clean up. For that reason
+ignored. If the signal goes to the whole process group, as with `timeout` or systemd, the
+command receives it twice.
+Ctrl-C reaches the command as if you had run it directly, with all the time it needs to clean up. For that reason
 quota-wait does not pass SIGINT on in the foreground of a terminal: to stop it from another terminal, use SIGTERM.
 """
 import argparse, datetime as dt, json, math, os, re, shutil, signal, subprocess, sys, time
