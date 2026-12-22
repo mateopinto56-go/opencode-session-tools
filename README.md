@@ -2,7 +2,7 @@ English | [Español](README.es.md)
 
 # opencode-session-tools
 
-Four small command-line tools for people who leave [OpenCode](https://opencode.ai) sessions running. They send a message to a session when something happens, resume paused goals, wait for a quota reset, and tell you whether there is room for one more session.
+Four small command-line tools for people who leave [OpenCode](https://opencode.ai) sessions running. They send a message to a session when something happens, wait for a quota reset, and tell you whether there is room for one more session. The fourth resumes paused goals, but only on OpenCode versions that return the goal status; the API published in December 2026 does not.
 
 The tools do not call a model themselves, but a message sent by `opencode-wake` starts the agent and uses your model quota. `opencode-goal-resume` can do the same, even when it only asks for a goal's status; its `--dry-run` sends nothing.
 
@@ -28,7 +28,7 @@ Python 3.8+. `opencode-wake` needs Linux or macOS (it uses `fcntl` file locks), 
 
 Rather not set it up yourself? We can do it for you:
 
-- connect the tools to your OpenCode server: wake-ups when a process ends, a file appears or a log line matches, goal resume after restarts, quota waits and a session cap;
+- connect the tools to your OpenCode server: wake-ups when a process ends, a file appears or a log line matches, goal resume after restarts (if your OpenCode version supports it), quota waits and a session cap;
 - set the guards (debounce, daily caps, idempotency keys) for your workload;
 - leave it tested, documented and handed over to your team.
 

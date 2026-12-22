@@ -2,7 +2,7 @@
 
 # opencode-session-tools
 
-Cuatro herramientas pequeñas de línea de comandos para quien deja sesiones de [OpenCode](https://opencode.ai) en marcha. Envían un mensaje a una sesión cuando ocurre algo, reanudan goals pausados, esperan a que vuelva la cuota y te dicen si cabe una sesión más.
+Cuatro herramientas pequeñas de línea de comandos para quien deja sesiones de [OpenCode](https://opencode.ai) en marcha. Envían un mensaje a una sesión cuando ocurre algo, esperan a que vuelva la cuota y te dicen si cabe una sesión más. La cuarta reanuda goals pausados, pero solo en versiones de OpenCode que devuelven el estado del goal; la API publicada en diciembre de 2026 no lo hace.
 
 Las herramientas no llaman a un modelo por sí mismas, pero un mensaje de `opencode-wake` pone en marcha al agente y gasta tu cuota. `opencode-goal-resume` puede hacer lo mismo, incluso cuando solo consulta el estado de un goal; su `--dry-run` no envía nada.
 
@@ -28,7 +28,7 @@ Python 3.8+. `opencode-wake` necesita Linux o macOS (usa candados de archivo con
 
 ¿Prefieres no montarlo tú? Lo hacemos por ti:
 
-- conectamos las herramientas a tu servidor de OpenCode: avisos cuando termina un proceso, aparece un archivo o una línea de log coincide, reanudar goals tras un reinicio, esperas de cuota y tope de sesiones;
+- conectamos las herramientas a tu servidor de OpenCode: avisos cuando termina un proceso, aparece un archivo o una línea de log coincide, reanudar goals tras un reinicio (si tu versión de OpenCode lo permite), esperas de cuota y tope de sesiones;
 - ajustamos las guardas (antirrebote, topes diarios, claves de idempotencia) a tu carga de trabajo;
 - lo dejamos probado, documentado y entregado a tu equipo.
 
