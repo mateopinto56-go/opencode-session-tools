@@ -75,8 +75,8 @@ def main(argv=None):
     else:
         try:
             wait, source = parse_until(a.until, now), "until"
-        except ValueError as e:
-            ap.error("invalid --until: %s" % e)
+        except ValueError:
+            ap.error("invalid --until %r: use ISO_TIME, EPOCH_SECONDS or +SECONDS (zero or positive)" % a.until)
     if wait > 0:
         wait = min(wait, a.max_wait) + a.margin
     info = {"wait_seconds": round(wait), "source": source, "dry_run": a.dry_run}

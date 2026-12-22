@@ -504,6 +504,10 @@ class QuotaWait(unittest.TestCase):
     def test_cli_usage_error(self):
         self.assertEqual(self.run_cli().returncode, 2)
 
+    def test_cli_bad_until_is_quoted_as_typed(self):
+        r = self.run_cli("--until", "tomorrowZ", "--dry-run")
+        self.assertEqual(r.returncode, 2, r.stderr); self.assertIn("'tomorrowZ'", r.stderr)
+
     def test_cli_bad_input_is_a_usage_error(self):
         d = Path(tempfile.mkdtemp())
         (d / "broken.json").write_text("{")
