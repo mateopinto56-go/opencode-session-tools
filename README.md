@@ -8,7 +8,7 @@ Small, dependency-free command-line tools that drive [OpenCode](https://opencode
 | --- | --- |
 | `bin/opencode-wake` | Send, or queue if the session is busy, a message to a session when an event happens (a process ends, a file appears, a log line matches). Has guards: debounce for self-caused events, a daily cap per session, an idempotency key. |
 | `bin/opencode-goal-resume` | Resume paused goals (for example after a server restart), only on OpenCode versions that have a `goal` command and return its status text in a JSON reply. It asks the goal status first and resumes a session only when that reply contains "goal paused"; it never creates or changes goals. The API published in December 2026 returns no text for commands: there, nothing is resumed and the tool reports an error and exits with 1. |
-| `bin/quota-wait` | Sleep exactly until quota is back (one sleep, no polling), from a JSON file with reset times or from `--until`, then retry a command once. |
+| `bin/quota-wait` | Sleep once (no polling) until the expected quota reset, plus a margin (120 s by default), from a JSON file with reset times or from `--until`, then run a command once (right away if an account is already available). The wait before the margin is capped at 6 hours by default (`--max-wait`): if the reset is later than the cap plus the margin, the command runs before quota is back. Without reset data it waits 30 minutes plus the margin. |
 | `bin/session-cap` | Read-only count of sessions working right now against a cap, with optional `--wait`. Run it before launching one more parallel agent. |
 
 ## Install
@@ -39,7 +39,7 @@ opencode-wake --session session-example --message "build finished, check the res
 # list the sessions in a file without sending anything; remove --dry-run to ask each goal's status and resume the paused ones
 opencode-goal-resume --file examples/sessions.example.txt --dry-run
 
-# wait for the first account to recover, then retry once
+# wait for the first account to reset (6 hours at most by default, plus the margin), then run the job once; add --dry-run before the -- to see the wait first
 quota-wait --accounts examples/accounts.example.json --margin 60 -- ./run-job.sh
 
 # only launch another agent if fewer than 8 are working

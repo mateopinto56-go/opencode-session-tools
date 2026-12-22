@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""quota-wait: sleep exactly until quota is back, without polling and without a model.
+"""quota-wait: sleep once until the expected quota reset, without polling and without a model.
 
   quota-wait --accounts FILE.json [--margin 120] [--no-data 1800] [--max-wait 21600] [--dry-run] [--json] [-- COMMAND ...]
   quota-wait --until ISO_TIME|EPOCH_SECONDS|+SECONDS [same options]
@@ -8,7 +8,8 @@ FILE.json: [{"name": "a", "windows": [{"resetAt": 1767225600000, "exhausted": tr
 (resetAt in milliseconds since the epoch). An account is usable now if none of its windows is
 exhausted. Otherwise it is ready when its LATEST exhausted window resets. The target is the account
 that becomes ready first; if no account has reset data, --no-data seconds are used. The wait is capped
-by --max-wait and --margin is added. With COMMAND, it is retried ONCE after the wait.
+by --max-wait and --margin is added; if the reset is later than the cap plus the margin, quota is not back yet when
+the wait ends. With COMMAND, it is run ONCE after the wait (right away if an account is usable now).
 Exit codes: no command: 0 after the wait; with command: its exit code; 2 usage. Names are never printed.
 """
 import argparse, datetime as dt, json, subprocess, sys, time

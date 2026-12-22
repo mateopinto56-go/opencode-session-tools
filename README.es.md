@@ -8,7 +8,7 @@ Herramientas de línea de comandos pequeñas y sin dependencias que manejan sesi
 | --- | --- |
 | `bin/opencode-wake` | Envía, o encola si la sesión está ocupada, un mensaje a una sesión cuando ocurre un evento (termina un proceso, aparece un archivo, coincide una línea de un registro). Tiene frenos: antirrebote para eventos causados por la propia sesión, tope diario por sesión y clave de idempotencia. |
 | `bin/opencode-goal-resume` | Reanuda goals pausados (por ejemplo tras reiniciar el servidor), solo en versiones de OpenCode que tengan un comando `goal` y devuelvan su estado como texto en una respuesta JSON. Primero consulta el estado y reanuda una sesión solo cuando esa respuesta contiene «goal paused»; nunca crea ni cambia goals. La API publicada en diciembre de 2026 no devuelve texto para los comandos: ahí no se reanuda nada y la herramienta avisa con un error y sale con 1. |
-| `bin/quota-wait` | Duerme exactamente hasta que vuelve la cuota (un solo sleep, sin sondeo), a partir de un JSON con horas de reinicio o de `--until`, y reintenta un comando una vez. |
+| `bin/quota-wait` | Duerme una vez (sin sondeo) hasta la hora prevista de reinicio de la cuota, más un margen (120 s por defecto), a partir de un JSON con horas de reinicio o de `--until`, y después ejecuta un comando una vez (al momento si ya hay una cuenta disponible). La espera sin el margen tiene un tope de 6 horas por defecto (`--max-wait`): si el reinicio es más tarde que el tope más el margen, el comando se lanza antes de que vuelva la cuota. Sin hora de reinicio espera 30 minutos más el margen. |
 | `bin/session-cap` | Cuenta, solo lectura, las sesiones que trabajan ahora frente a un tope, con `--wait` opcional. Úsalo antes de lanzar un agente paralelo más. |
 
 ## Instalación
@@ -39,7 +39,7 @@ opencode-wake --session session-example --message "build finished, check the res
 # ver las sesiones de una lista sin enviar nada; quita --dry-run para consultar el estado de cada goal y reanudar los pausados
 opencode-goal-resume --file examples/sessions.example.txt --dry-run
 
-# esperar a que se recupere la primera cuenta y reintentar una vez
+# esperar al reinicio de la primera cuenta (6 horas como mucho por defecto, más el margen) y ejecutar el trabajo una vez; añade --dry-run antes del -- para ver antes la espera
 quota-wait --accounts examples/accounts.example.json --margin 60 -- ./run-job.sh
 
 # lanzar otro agente solo si trabajan menos de 8
