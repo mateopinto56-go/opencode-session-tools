@@ -9,10 +9,22 @@ FILE.json: [{"name": "a", "windows": [{"resetAt": 1767225600000, "exhausted": tr
 exhausted. Otherwise it is ready when its LATEST exhausted window resets. The target is the account
 that becomes ready first; if no account has reset data, --no-data seconds are used. The wait is capped
 by --max-wait and --margin is added; if the reset is later than the cap plus the margin, quota is not back yet when
-the wait ends. With COMMAND, it is run ONCE after the wait (right away if an account is usable now).
+the wait ends. --margin can be negative, to start a little before the reset (or the cap), but not before now: a negative
+margin longer than the wait is a usage error and nothing runs.
+With COMMAND, it is run ONCE after the wait (right away if an account is usable now).
 Exit codes: no command: 0 after the wait; with command: its exit code; 2 usage. Names are never printed.
 """
-import argparse, datetime as dt, json, re, subprocess, sys, time
+import argparse, datetime as dt, json, math, re, subprocess, sys, time
+
+MAX_SLEEP = 1e9   # seconds, about 31 years; time.sleep fails with a traceback a little above this
+
+
+def is_number(value):
+    """True for a finite JSON number: not NaN, Infinity, true, or an integer too large for a float."""
+    try:
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def ready_at(accounts, now_ms):
@@ -23,9 +35,9 @@ def ready_at(accounts, now_ms):
         exhausted = [w for w in windows if w.get("exhausted")]
         if not exhausted:
             return 0.0
-        resets = [w["resetAt"] for w in exhausted if isinstance(w.get("resetAt"), (int, float))]
+        resets = [w["resetAt"] for w in exhausted if is_number(w.get("resetAt"))]
         if len(resets) < len(exhausted):
-            continue  # an exhausted window without reset time: this account has no usable estimate
+            continue  # an exhausted window without a valid reset time: this account has no usable estimate
         wait = max(0.0, (max(resets) - now_ms) / 1000.0)
         best = wait if best is None else min(best, wait)
     return best
@@ -38,7 +50,10 @@ def parse_until(text, now):
             raise ValueError("+SECONDS must be zero or positive")
         return seconds
     try:
-        return max(0.0, float(text) - now)
+        epoch = float(text)
+        if math.isnan(epoch):   # max(0.0, nan) is 0: the command would run without waiting
+            raise ValueError("not a number")
+        return max(0.0, epoch - now)
     except ValueError:
         return max(0.0, dt.datetime.fromisoformat(re.sub(r"Z$", "+00:00", text)).timestamp() - now)
 
@@ -56,6 +71,11 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if bool(a.accounts) == bool(a.until):
         ap.error("give exactly one of --accounts or --until")
+    for flag, seconds in (("--max-wait", a.max_wait), ("--no-data", a.no_data)):
+        if not seconds >= 0:   # also true for nan
+            ap.error("%s must be a number of seconds, zero or more" % flag)
+    if not math.isfinite(a.margin):
+        ap.error("--margin must be a finite number of seconds")
     cmd = a.command[1:] if a.command[:1] == ["--"] else a.command
     now = time.time()
     if a.accounts:
@@ -78,7 +98,12 @@ def main(argv=None):
         except ValueError:
             ap.error("invalid --until %r: use ISO_TIME, EPOCH_SECONDS or +SECONDS (zero or positive)" % a.until)
     if wait > 0:
-        wait = min(wait, a.max_wait) + a.margin
+        wait = min(wait, a.max_wait)
+        if wait + a.margin < 0:
+            ap.error("--margin %g is longer than the wait (%ds): it would start before now" % (a.margin, wait))
+        wait += a.margin
+        if wait > MAX_SLEEP:
+            ap.error("the wait is too long (over %d seconds): lower --max-wait or --margin" % MAX_SLEEP)
     info = {"wait_seconds": round(wait), "source": source, "dry_run": a.dry_run}
     print(json.dumps(info) if a.json else "wait %ds (%s)%s" % (wait, source, " [dry run]" if a.dry_run else ""),
           flush=True)  # a file or a pipe would get this line only after the wait

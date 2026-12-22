@@ -553,8 +553,8 @@ class QuotaWait(unittest.TestCase):
         with mock.patch.object(self.m, "dt", SimpleNamespace(datetime=SimpleNamespace(fromisoformat=before_3_11))):
             self.assertEqual(self.m.parse_until("1970-01-01T00:01:30Z", 0), 90.0)
 
-    def run_cli(self, *args):
-        return subprocess.run([sys.executable, str(BIN / "quota-wait"), *map(str, args)], capture_output=True, text=True, timeout=30)
+    def run_cli(self, *args, timeout=30):
+        return subprocess.run([sys.executable, str(BIN / "quota-wait"), *map(str, args)], capture_output=True, text=True, timeout=timeout)
 
     def test_cli_dry_run_reports_wait_and_caps_it(self):
         f = Path(tempfile.mkdtemp()) / "a.json"
@@ -605,6 +605,56 @@ class QuotaWait(unittest.TestCase):
             r = self.run_cli(*args, "--dry-run")
             self.assertEqual(r.returncode, 2, (args, r.stdout, r.stderr))
             self.assertNotIn("Traceback", r.stderr)
+
+    def accounts(self, text):
+        f = Path(tempfile.mkdtemp()) / "a.json"
+        f.write_text(text)
+        return f
+
+    def test_cli_numbers_that_would_skip_the_wait_are_usage_errors(self):
+        no_data = self.accounts('[{"windows": [{"exhausted": true}]}]')
+        until = ("--until", "+9")
+        cases = [(until, "--max-wait=-5"), (until, "--max-wait=nan"), (until, "--margin=-20"), (until, "--margin=nan"),
+                 (until, "--margin=inf"), (until, "--margin=-inf"), (until, "--no-data=-5"), (until, "--no-data=nan"),
+                 (("--accounts", no_data), "--no-data=-5"), (("--accounts", no_data), "--no-data=nan"),
+                 (("--until", "nan"), "--margin=0")]
+        for source, option in cases:
+            with self.subTest(source=source[0], option=option):
+                r = self.run_cli(*source, option, "--", "echo", "RAN", timeout=8)
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                self.assertNotIn("RAN", r.stdout); self.assertNotIn("Traceback", r.stderr)
+                self.assertIn(source[1] if source[1] == "nan" else option.split("=")[0], r.stderr.splitlines()[-1])
+
+    def test_cli_negative_margin_starts_early_but_never_before_now(self):
+        def wait(*args):
+            r = self.run_cli(*args, "--dry-run", "--json")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return json.loads(r.stdout)["wait_seconds"]
+        self.assertEqual(wait("--until", "+30", "--margin", "-10"), 20)
+        self.assertEqual(wait("--until", "+30", "--margin", "-30"), 0)
+        self.assertEqual(wait("--until", "+30", "--max-wait", "20", "--margin", "-15"), 5)
+        r = self.run_cli("--until", "+30", "--max-wait", "10", "--margin", "-15", "--dry-run")
+        self.assertEqual(r.returncode, 2, r.stdout)
+
+    def test_cli_values_that_mean_no_limit_still_work(self):
+        no_data = self.accounts('[{"windows": [{"exhausted": true}]}]')
+        for args, want in ((("--until", "+90", "--max-wait", "inf"), 90), (("--until", "inf"), 21600),
+                           (("--accounts", no_data, "--no-data", "inf"), 21600), (("--until", "+90", "--max-wait", "0"), 0)):
+            with self.subTest(args=args[-1]):
+                r = self.run_cli(*args, "--margin", "0", "--dry-run", "--json")
+                self.assertEqual((r.returncode, json.loads(r.stdout or "{}").get("wait_seconds")), (0, want), r.stderr)
+
+    def test_cli_wait_too_long_to_sleep_is_a_usage_error(self):
+        r = self.run_cli("--until", "inf", "--max-wait", "inf", "--dry-run")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr); self.assertNotIn("Traceback", r.stderr)
+
+    def test_cli_reset_time_that_is_not_a_finite_number_counts_as_no_data(self):
+        for value in ("NaN", "-Infinity", "9" * 400, "true"):
+            with self.subTest(value=value[:9]):
+                f = self.accounts('[{"windows": [{"exhausted": true, "resetAt": %s}]}]' % value)
+                r = self.run_cli("--accounts", f, "--dry-run", "--json")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(json.loads(r.stdout)["source"], "no-data")
 
 
 if __name__ == "__main__":
