@@ -226,8 +226,21 @@ class Wake(Base):
 
     def test_after_line_matches_regex(self):
         log = self.tmp / "app.log"; log.write_text("old ERROR line\n")
-        threading.Timer(0.7, lambda: log.write_text(log.read_text() + "all fine\nBUILD FAILED now\n")).start()
-        r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-line", log, "BUILD FAILED", "--timeout", "20")
+        done = threading.Event()
+
+        def keep_writing():
+            # the tool only reads what is appended after it has started, and a loaded machine can start it late
+            while not done.wait(0.2):
+                with open(log, "a") as fh:
+                    fh.write("all fine\nBUILD FAILED now\n")
+
+        writer = threading.Thread(target=keep_writing)
+        writer.start()
+        try:
+            r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-line", log, "BUILD FAILED", "--timeout", "20")
+        finally:
+            done.set()
+            writer.join()
         self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("BUILD FAILED", self.posts()[-1][2]["text"])
 
     def test_after_pid_zero_and_combined_triggers_are_usage_errors(self):
