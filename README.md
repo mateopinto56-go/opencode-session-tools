@@ -2,7 +2,7 @@ English | [Español](README.es.md)
 
 # opencode-session-tools
 
-Small, dependency-free command-line tools that drive [OpenCode](https://opencode.ai) agent sessions through its **local service API** (loopback only). No model is called by any of them.
+Small, dependency-free command-line tools for [OpenCode](https://opencode.ai) agent sessions. Three of them use its **local service API** (loopback only); `quota-wait` works on its own and does not contact OpenCode. The tools do not call a model themselves, but a message sent by `opencode-wake` starts the agent, and asking for a goal's status or resuming it with `opencode-goal-resume` can do the same (its `--dry-run` sends nothing). That work uses your model quota.
 
 | Tool | What it does |
 | --- | --- |
@@ -18,7 +18,7 @@ git clone <this repo> && cd opencode-session-tools && chmod +x bin/*
 export PATH="$PWD/bin:$PATH"
 ```
 
-Python 3.8+. `opencode-wake` needs Linux or macOS (it uses `fcntl` file locks), not native Windows. The tools read the service description from `~/.local/state/opencode/service.json` (`{"url": "http://127.0.0.1:PORT", "password": "..."}`); change it with `OPENCODE_SERVICE_JSON`. State (logs for the guards) goes to `~/.local/state/opencode-session-tools` (`OPENCODE_TOOLS_STATE`). The credential never leaves the process: it is not printed or logged, and non-loopback URLs are refused. See `examples/` for sample files.
+Python 3.8+. `opencode-wake` needs Linux or macOS (it uses `fcntl` file locks), not native Windows. The tools read the service description from `~/.local/state/opencode/service.json` (`{"url": "http://127.0.0.1:PORT", "password": "..."}`); change it with `OPENCODE_SERVICE_JSON`. State (logs for the guards) goes to `~/.local/state/opencode-session-tools` (`OPENCODE_TOOLS_STATE`). The credential is sent only to the local service, never printed or logged, and redirects are not followed; non-loopback URLs are refused. See `examples/` for sample files.
 
 ## We install it for you
 
@@ -33,7 +33,7 @@ Tell us what you run today and you get scope and timeline before any work starts
 ## Examples
 
 ```sh
-# tell a session when a long build ends, queued if it is busy, at most once per key
+# tell a session when a long build ends, queued if it is busy; once sent, the same key is skipped for 24 hours (--key-hours); if the reply is lost (exit 1), the key is not recorded and a retry may send it twice
 opencode-wake --session session-example --message "build finished, check the result" --after-pid 12345 --key build-42
 
 # list the sessions in a file without sending anything; remove --dry-run to ask each goal's status and resume the paused ones

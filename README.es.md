@@ -2,7 +2,7 @@
 
 # opencode-session-tools
 
-Herramientas de línea de comandos pequeñas y sin dependencias que manejan sesiones de agentes de [OpenCode](https://opencode.ai) mediante su **API de servicio local** (solo loopback). Ninguna llama a un modelo.
+Herramientas de línea de comandos pequeñas y sin dependencias para sesiones de agentes de [OpenCode](https://opencode.ai). Tres usan su **API de servicio local** (solo loopback); `quota-wait` funciona sola y no contacta con OpenCode. Las herramientas no llaman a un modelo por sí mismas, pero un mensaje de `opencode-wake` pone en marcha al agente, y consultar el estado de un goal o reanudarlo con `opencode-goal-resume` puede hacer lo mismo (su `--dry-run` no envía nada). Ese trabajo gasta tu cuota.
 
 | Herramienta | Qué hace |
 | --- | --- |
@@ -18,7 +18,7 @@ git clone <este repositorio> && cd opencode-session-tools && chmod +x bin/*
 export PATH="$PWD/bin:$PATH"
 ```
 
-Python 3.8+. `opencode-wake` necesita Linux o macOS (usa candados de archivo con `fcntl`), no Windows nativo. Las herramientas leen la descripción del servicio de `~/.local/state/opencode/service.json` (`{"url": "http://127.0.0.1:PUERTO", "password": "..."}`); cámbialo con `OPENCODE_SERVICE_JSON`. El estado (registros de los frenos) va a `~/.local/state/opencode-session-tools` (`OPENCODE_TOOLS_STATE`). La credencial no sale del proceso: no se imprime ni se registra, y se rechazan las URL que no sean loopback. Hay archivos de ejemplo en `examples/`.
+Python 3.8+. `opencode-wake` necesita Linux o macOS (usa candados de archivo con `fcntl`), no Windows nativo. Las herramientas leen la descripción del servicio de `~/.local/state/opencode/service.json` (`{"url": "http://127.0.0.1:PUERTO", "password": "..."}`); cámbialo con `OPENCODE_SERVICE_JSON`. El estado (registros de los frenos) va a `~/.local/state/opencode-session-tools` (`OPENCODE_TOOLS_STATE`). La credencial solo se envía al servicio local; no se imprime ni se registra, no se siguen redirecciones y se rechazan las URL que no sean loopback. Hay archivos de ejemplo en `examples/`.
 
 ## Lo instalamos por ti
 
@@ -33,7 +33,7 @@ Cuéntanos qué usas hoy y te respondemos con alcance y plazo antes de empezar: 
 ## Ejemplos
 
 ```sh
-# avisar a una sesión cuando termina una compilación larga, en cola si está ocupada, una vez por clave
+# avisar a una sesión cuando termina una compilación larga, en cola si está ocupada; una vez enviada, la misma clave se omite durante 24 horas (--key-hours); si se pierde la respuesta (salida 1), la clave no queda registrada y repetir puede enviarlo dos veces
 opencode-wake --session session-example --message "build finished, check the result" --after-pid 12345 --key build-42
 
 # ver las sesiones de una lista sin enviar nada; quita --dry-run para consultar el estado de cada goal y reanudar los pausados

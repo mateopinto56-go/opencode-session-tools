@@ -2,7 +2,7 @@
 
 The service description is a JSON file {"url": "http://127.0.0.1:PORT", "password": "..."}.
 Default location: ~/.local/state/opencode/service.json (override with OPENCODE_SERVICE_JSON).
-The credential stays inside the client object and is never printed or logged.
+The credential is sent only to that local service and is never printed or logged.
 """
 import base64, json, os, re, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""opencode-wake: send (or queue) a message to an OpenCode session when an event happens. No model involved.
+"""opencode-wake: send (or queue) a message to an OpenCode session when an event happens.
+The tool calls no model itself, but the message starts the agent, which uses your model quota.
 
   opencode-wake --session ID --message TEXT
       [--after-pid PID | --after-file PATH | --after-line FILE REGEX] [--timeout SECONDS]
