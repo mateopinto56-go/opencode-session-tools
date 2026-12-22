@@ -331,10 +331,33 @@ class Wake(Base):
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi")
         self.assertEqual(r.returncode, 1)
 
-    def test_damaged_log_records_are_skipped(self):
+    def test_damaged_wake_log_lines_ignored(self):
+        import datetime as dt
+        state = Path(self.env["OPENCODE_TOOLS_STATE"])
+        state.mkdir(parents=True, exist_ok=True)
+        self.env["TZ"] = "UTC"
+        now_iso = dt.datetime.now().isoformat(timespec="seconds")
+        lines = [
+            "not json",
+            "[1, 2]",
+            json.dumps({"ts": 12345, "session": "sess-a", "result": "sent"}),
+            json.dumps({"ts": "0001-01-01T00:00:00+01:00", "session": "sess-a", "result": "sent", "key": "k1"}),
+            json.dumps({"ts": "2026-12-07T10:00:00+00:00", "session": "sess-a", "result": "sent"}),
+            json.dumps({"ts": now_iso, "session": "sess-a", "result": "sent", "key": "k1"}),
+        ]
+        (state / "wake-log.jsonl").write_text("\n".join(lines) + "\n")
+        r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--key", "k1", "--dry-run")
+        self.assertEqual(r.returncode, 10)
+        self.assertIn("duplicate-key", r.stdout)
+        self.assertNotIn("Traceback", r.stderr)
+        r2 = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--key", "k2", "--dry-run")
+        self.assertEqual(r2.returncode, 0)
+        self.assertIn("dry-run", r2.stdout)
+        self.assertNotIn("Traceback", r2.stderr)
+
+    def test_record_with_a_time_zone_counts_for_the_guards(self):
         log = self.tmp / "state" / "wake-log.jsonl"; log.parent.mkdir(parents=True)
-        good = {"session": "sess-a", "result": "sent", "key": "k1", "ts": dt.datetime.now().astimezone().isoformat()}
-        log.write_text("\n".join(['[1, 2]', '{"ts": 12345, "session": "sess-a", "result": "sent"}', json.dumps(good)]) + "\n")
+        log.write_text(json.dumps({"session": "sess-a", "result": "sent", "key": "k1", "ts": dt.datetime.now().astimezone().isoformat()}) + "\n")
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--key", "k1", "--dry-run")
         self.assertEqual(r.returncode, 10, r.stdout + r.stderr)
         self.assertIn("duplicate-key", r.stdout)
