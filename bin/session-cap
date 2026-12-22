@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """session-cap: read-only check of how many OpenCode sessions are working right now, against a cap.
 
-  session-cap [--cap N] [--match REGEX] [--wait [--max-min M]] [--json]
+  session-cap [--cap N] [--match REGEX] [--wait [--max-min M] [--poll 20]] [--json]
 
 Counts the sessions in the service's active set. With --match, only those whose session record
 (as JSON text) matches the regular expression (for example a model name) are counted.
 It never touches a session. Meant to be run before launching one more parallel agent.
 Without --cap, the SESSION_CAP environment variable sets the cap (default: 10).
+--wait looks again every --poll seconds until there is room, or for --max-min minutes at most (0, the default, is no limit).
+It needs a cap of 1 or more.
 Exit codes: 0 there is room for one more; 1 the cap is reached; 124 --wait gave up; 2 usage; 3 service error.
 """
 import argparse, json, os, re, sys, time
@@ -36,6 +38,12 @@ def main(argv=None):
             a.cap = int(os.environ.get("SESSION_CAP", "10"))
         except ValueError:
             ap.error("SESSION_CAP must be a whole number")
+    if a.wait and a.cap < 1:
+        ap.error("--wait needs a --cap (or SESSION_CAP) of 1 or more: with %d there is never room" % a.cap)
+    if not a.max_min >= 0:   # also true for nan, which would never time out
+        ap.error("--max-min must be a number of minutes, zero or more")
+    if not 0 <= a.poll <= 1e9:   # time.sleep fails a little above this
+        ap.error("--poll must be a number of seconds from 0 to 1000000000")
     if a.match:
         try:
             re.compile(a.match)
@@ -49,10 +57,11 @@ def main(argv=None):
             room = n < a.cap
             if room or not a.wait:
                 break
-            if deadline and time.time() > deadline:
+            left = deadline - time.time() if deadline else a.poll
+            if deadline and left <= 0:
                 print(json.dumps({"working": n, "cap": a.cap, "room": False}) if a.json else "timeout: %d/%d" % (n, a.cap))
                 return 124
-            time.sleep(a.poll)
+            time.sleep(min(a.poll, left))
     except (ServiceError, OSError, KeyError, ValueError) as e:
         print("error: %s" % str(e)[:200], file=sys.stderr)
         return 3

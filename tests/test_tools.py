@@ -80,8 +80,8 @@ class Base(unittest.TestCase):
     def tearDown(self):
         self.fake.close()
 
-    def run_tool(self, name, *args, env=None):
-        return subprocess.run([sys.executable, str(BIN / name), *map(str, args)], capture_output=True, text=True, env={**self.env, **(env or {})}, timeout=60)
+    def run_tool(self, name, *args, env=None, timeout=60):
+        return subprocess.run([sys.executable, str(BIN / name), *map(str, args)], capture_output=True, text=True, env={**self.env, **(env or {})}, timeout=timeout)
 
     def posts(self):
         return [r for r in self.fake.requests if r[0] == "POST"]
@@ -517,6 +517,28 @@ class SessionCap(Base):
         r = self.run_tool("session-cap", "--match", "(")
         self.assertEqual(r.returncode, 2, r.stderr)
         self.assertNotIn("Traceback", r.stderr)
+
+    def test_wait_that_could_never_end_is_a_usage_error(self):
+        self.fake.active = {"a": {}, "b": {}}
+        cases = [("--cap", "0"), ("--cap=-1",), ("--cap", "2", "--max-min", "nan"), ("--cap", "2", "--max-min=-1"),
+                 ("--cap", "2", "--poll", "nan"), ("--cap", "2", "--poll", "inf"), ("--cap", "2", "--poll=-1")]
+        for args in cases:
+            with self.subTest(args=args):
+                r = self.run_tool("session-cap", "--wait", *args, timeout=8)
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                self.assertNotIn("Traceback", r.stderr)
+                self.assertIn(args[-2 if len(args) % 2 == 0 else -1].split("=")[0], r.stderr.splitlines()[-1])
+        self.assertEqual(self.run_tool("session-cap", "--wait", env={"SESSION_CAP": "0"}, timeout=8).returncode, 2)
+        self.assertEqual(self.fake.requests, [])
+
+    def test_cap_zero_without_wait_still_says_the_cap_is_reached(self):
+        self.assertEqual(self.run_tool("session-cap", "--cap", "0").returncode, 1)
+
+    def test_poll_longer_than_max_min_does_not_delay_the_end(self):
+        self.fake.active = {"a": {}}
+        r = self.run_tool("session-cap", "--cap", "1", "--wait", "--max-min", "0.02", "--poll", "9999", timeout=20)
+        self.assertEqual(r.returncode, 124, r.stdout + r.stderr)
+        self.assertEqual(len(self.fake.requests), 2, "one look at the start and one at the end")
 
 
 class QuotaWait(unittest.TestCase):
