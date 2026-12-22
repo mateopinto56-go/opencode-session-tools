@@ -7,7 +7,7 @@ Small, dependency-free command-line tools that drive [OpenCode](https://opencode
 | Tool | What it does |
 | --- | --- |
 | `bin/opencode-wake` | Send, or queue if the session is busy, a message to a session when an event happens (a process ends, a file appears, a log line matches). Has guards: debounce for self-caused events, a daily cap per session, an idempotency key. |
-| `bin/opencode-goal-resume` | Resume paused goals (for example after a server restart). It asks the goal status first and only resumes the ones that are paused; it never creates or changes goals. |
+| `bin/opencode-goal-resume` | Resume paused goals (for example after a server restart), only on OpenCode versions that have a `goal` command and return its status text in a JSON reply. It asks the goal status first and resumes a session only when that reply contains "goal paused"; it never creates or changes goals. The API published in December 2026 returns no text for commands: there, nothing is resumed and the tool reports an error and exits with 1. |
 | `bin/quota-wait` | Sleep exactly until quota is back (one sleep, no polling), from a JSON file with reset times or from `--until`, then retry a command once. |
 | `bin/session-cap` | Read-only count of sessions working right now against a cap, with optional `--wait`. Run it before launching one more parallel agent. |
 

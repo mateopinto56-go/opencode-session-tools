@@ -18,6 +18,7 @@ class Fake:
         self.paused = set()
         self.requests = []
         self.active_delay = 0
+        self.empty_commands = False   # True: answer commands with 204 and no body, like the published API
         outer = self
 
         class H(http.server.BaseHTTPRequestHandler):
@@ -51,6 +52,8 @@ class Fake:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
                 outer.requests.append(("POST", self.path, body))
                 if self.path.endswith("/command"):
+                    if outer.empty_commands:
+                        self.send_response(204); self.end_headers(); return
                     sid = self.path.split("/")[3]
                     if body.get("text") == "resume":
                         outer.paused.discard(sid)
@@ -363,7 +366,7 @@ class GoalResume(Base):
         self.fake.paused = {"sess-p"}
         r = self.run_tool("opencode-goal-resume", "sess-p", "sess-ok")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("resumed: sess-p", r.stdout); self.assertIn("skip (not paused): sess-ok", r.stdout)
+        self.assertIn("resumed: sess-p", r.stdout); self.assertIn('skip (reply does not say "goal paused"): sess-ok', r.stdout)
         resumes = [p for p in self.posts() if p[2].get("text") == "resume"]
         self.assertEqual([p[1] for p in resumes], ["/api/session/sess-p/command"])
 
@@ -372,6 +375,13 @@ class GoalResume(Base):
         lst = self.tmp / "list.txt"; lst.write_text("# sessions\nsess-p  # first\n\nsess-p\n")
         r = self.run_tool("opencode-goal-resume", "--file", lst, "--dry-run")
         self.assertIn("would resume: sess-p", r.stdout)
+        self.assertEqual([p for p in self.posts() if p[2].get("text") == "resume"], [])
+
+    def test_reply_without_status_is_an_error_not_a_skip(self):
+        self.fake.paused = {"sess-p"}; self.fake.empty_commands = True
+        r = self.run_tool("opencode-goal-resume", "sess-p")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("no goal status", r.stderr); self.assertNotIn("skip", r.stdout)
         self.assertEqual([p for p in self.posts() if p[2].get("text") == "resume"], [])
 
     def test_no_sessions_is_usage_error(self):

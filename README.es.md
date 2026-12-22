@@ -7,7 +7,7 @@ Herramientas de línea de comandos pequeñas y sin dependencias que manejan sesi
 | Herramienta | Qué hace |
 | --- | --- |
 | `bin/opencode-wake` | Envía, o encola si la sesión está ocupada, un mensaje a una sesión cuando ocurre un evento (termina un proceso, aparece un archivo, coincide una línea de un registro). Tiene frenos: antirrebote para eventos causados por la propia sesión, tope diario por sesión y clave de idempotencia. |
-| `bin/opencode-goal-resume` | Reanuda goals pausados (por ejemplo tras reiniciar el servidor). Primero consulta el estado y solo reanuda los pausados; nunca crea ni cambia goals. |
+| `bin/opencode-goal-resume` | Reanuda goals pausados (por ejemplo tras reiniciar el servidor), solo en versiones de OpenCode que tengan un comando `goal` y devuelvan su estado como texto en una respuesta JSON. Primero consulta el estado y reanuda una sesión solo cuando esa respuesta contiene «goal paused»; nunca crea ni cambia goals. La API publicada en diciembre de 2026 no devuelve texto para los comandos: ahí no se reanuda nada y la herramienta avisa con un error y sale con 1. |
 | `bin/quota-wait` | Duerme exactamente hasta que vuelve la cuota (un solo sleep, sin sondeo), a partir de un JSON con horas de reinicio o de `--until`, y reintenta un comando una vez. |
 | `bin/session-cap` | Cuenta, solo lectura, las sesiones que trabajan ahora frente a un tope, con `--wait` opcional. Úsalo antes de lanzar un agente paralelo más. |
 

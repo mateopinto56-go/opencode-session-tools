@@ -7,7 +7,7 @@ NOTE: --dry-run still QUERIES the goal status of every session (a read-only requ
 For each session it asks for the goal status (command "goal" with empty text). Only if the
 answer says the goal is paused does it send "goal resume". It never creates or changes goals.
 Every resumed session is appended to resumed.log in the state directory.
-Exit codes: 0 done (even if nothing was paused); 1 at least one service error; 2 usage.
+Exit codes: 0 done (even if nothing was paused); 1 at least one invalid id, service error or empty reply; 2 usage.
 """
 import argparse, datetime as dt, json, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
@@ -42,8 +42,10 @@ def main(argv=None):
     for sid in dict.fromkeys(ids):
         try:
             reply = api.call("POST", session_path(sid, "/command"), {"name": "goal", "text": ""})
+            if not reply:
+                raise ServiceError("no goal status in the reply: this OpenCode version may not return it")
             if not is_paused(reply):
-                print("skip (not paused): %s" % sid)
+                print('skip (reply does not say "goal paused"): %s' % sid)
                 continue
             if a.dry_run:
                 print("would resume: %s" % sid)
