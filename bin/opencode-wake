@@ -9,7 +9,7 @@ The tool calls no model itself, but the message starts the agent, which uses you
 
 Guards, in order: debounce (an event caused by the session itself does not wake it again within
 --debounce-min), daily cap per session, idempotency key, then busy check (queue the message or skip).
-Runs wait for each other from the guards to the send; --timeout covers only the wait for the event.
+Runs wait for each other from the guards to the send; --timeout covers only the wait for the event (0, the default, is no limit).
 Exit codes: 0 sent, queued or dry run; 10 skipped by a guard; 124 timed out waiting; 1 service error; 2 usage.
 """
 import argparse, datetime as dt, fcntl, json, os, re, sys, time
@@ -100,8 +100,10 @@ def main(argv=None):
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
-    if a.after_pid is not None and a.after_pid <= 0:
-        ap.error("--after-pid must be a positive process id")
+    if a.after_pid is not None and not 0 < a.after_pid < 2**31:   # os.kill fails with a traceback above this
+        ap.error("--after-pid must be a positive process id, 2147483647 at most")
+    if not a.timeout >= 0:   # also true for nan, which would never time out
+        ap.error("--timeout must be a number of seconds, zero or more")
     if sum(1 for t in (a.after_pid, a.after_file, a.after_line) if t) > 1:
         ap.error("give at most one of --after-pid, --after-file, --after-line")
 

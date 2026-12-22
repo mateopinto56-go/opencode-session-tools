@@ -374,6 +374,16 @@ class Wake(Base):
                     self.assertIn(flag + " is out of range", r.stderr)
         self.assertEqual(self.fake.requests, [])
 
+    def test_timeout_and_pid_out_of_range_are_usage_errors(self):
+        for args in (("--after-file", self.tmp / "never", "--timeout", "nan"), ("--after-file", self.tmp / "never", "--timeout=-1"),
+                     ("--after-pid", "3000000000"), ("--after-pid", "9" * 30)):
+            with self.subTest(args=args[-1]):
+                r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", *args, timeout=8)
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                self.assertNotIn("Traceback", r.stderr)
+                self.assertIn("--after-pid" if args[0] == "--after-pid" else "--timeout", r.stderr.splitlines()[-1])
+        self.assertEqual(self.fake.requests, [])
+
     def test_zero_guard_window_turns_the_guard_off(self):
         log = self.tmp / "state" / "wake-log.jsonl"; log.parent.mkdir(parents=True)
         log.write_text(json.dumps({"session": "sess-a", "result": "sent", "key": "k1", "ts": dt.datetime.now().isoformat()}) + "\n")
