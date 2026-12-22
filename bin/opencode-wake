@@ -7,8 +7,8 @@ The tool calls no model itself, but the message starts the agent, which uses you
       [--origin ID] [--daily-cap 6] [--debounce-min 15] [--if-busy queue|skip]
       [--key KEY] [--key-hours 24] [--dry-run] [--json]
 
-Guards, in order: debounce (an event caused by the session itself does not wake it again within
---debounce-min), daily cap per session, idempotency key, then busy check (queue the message or skip).
+Guards, in order: debounce (only with --origin ID, the session that caused the event: if it is the same as
+--session, it is not woken again within --debounce-min of its last message), daily cap per session, idempotency key, then busy check (queue the message or skip).
 Runs wait for each other from the guards to the send; --timeout covers only the wait for the event (0, the default, is no limit).
 Exit codes: 0 sent, queued or dry run; 10 skipped by a guard; 124 timed out waiting; 1 service error; 2 usage.
 """
