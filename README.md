@@ -36,7 +36,7 @@ Tell us what you run today and you get scope and timeline before any work starts
 # tell a session when a long build ends, queued if it is busy, at most once per key
 opencode-wake --session session-example --message "build finished, check the result" --after-pid 12345 --key build-42
 
-# resume goals listed in a file
+# list the sessions in a file without sending anything; remove --dry-run to ask each goal's status and resume the paused ones
 opencode-goal-resume --file examples/sessions.example.txt --dry-run
 
 # wait for the first account to recover, then retry once

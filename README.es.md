@@ -36,7 +36,7 @@ Cuéntanos qué usas hoy y te respondemos con alcance y plazo antes de empezar: 
 # avisar a una sesión cuando termina una compilación larga, en cola si está ocupada, una vez por clave
 opencode-wake --session session-example --message "build finished, check the result" --after-pid 12345 --key build-42
 
-# reanudar los goals de una lista
+# ver las sesiones de una lista sin enviar nada; quita --dry-run para consultar el estado de cada goal y reanudar los pausados
 opencode-goal-resume --file examples/sessions.example.txt --dry-run
 
 # esperar a que se recupere la primera cuenta y reintentar una vez

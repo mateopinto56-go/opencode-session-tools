@@ -370,12 +370,13 @@ class GoalResume(Base):
         resumes = [p for p in self.posts() if p[2].get("text") == "resume"]
         self.assertEqual([p[1] for p in resumes], ["/api/session/sess-p/command"])
 
-    def test_dry_run_and_file_list(self):
+    def test_dry_run_sends_nothing_and_reads_the_file_list(self):
         self.fake.paused = {"sess-p"}
         lst = self.tmp / "list.txt"; lst.write_text("# sessions\nsess-p  # first\n\nsess-p\n")
         r = self.run_tool("opencode-goal-resume", "--file", lst, "--dry-run")
-        self.assertIn("would resume: sess-p", r.stdout)
-        self.assertEqual([p for p in self.posts() if p[2].get("text") == "resume"], [])
+        self.assertEqual(self.fake.requests, [], "a dry run must not contact the service at all")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.count("sess-p"), 1); self.assertIn("would ask the goal status", r.stdout)
 
     def test_reply_without_status_is_an_error_not_a_skip(self):
         self.fake.paused = {"sess-p"}; self.fake.empty_commands = True
@@ -396,7 +397,7 @@ class GoalResume(Base):
 class GoalResumeNoService(unittest.TestCase):
     def test_missing_service_file_is_an_error_not_a_traceback(self):
         missing = os.path.join(tempfile.mkdtemp(), "service.json")
-        r = subprocess.run([sys.executable, str(BIN / "opencode-goal-resume"), "sess-a", "--dry-run"], capture_output=True, text=True,
+        r = subprocess.run([sys.executable, str(BIN / "opencode-goal-resume"), "sess-a"], capture_output=True, text=True,
                            env={**os.environ, "OPENCODE_SERVICE_JSON": missing}, timeout=60)
         self.assertEqual(r.returncode, 1)
         self.assertTrue(r.stderr.startswith("error: "), r.stderr)

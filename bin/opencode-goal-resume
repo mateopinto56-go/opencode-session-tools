@@ -3,7 +3,9 @@
 
   opencode-goal-resume SESSION_ID... [--file LIST.txt] [--dry-run]
 
-NOTE: --dry-run still QUERIES the goal status of every session (a read-only request); it only skips the resume.
+NOTE: --dry-run sends NOTHING, not even the status command: it only lists the sessions it would ask, so it cannot
+tell which goals are paused. Without it, if your OpenCode version runs "goal" as a prompt, asking for the status
+starts the agent and uses quota.
 For each session it asks for the goal status (command "goal" with empty text). Only if the
 answer says the goal is paused does it send "goal resume". It never creates or changes goals.
 Every resumed session is appended to resumed.log in the state directory.
@@ -22,7 +24,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="opencode-goal-resume", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("sessions", nargs="*")
     ap.add_argument("--file", help="text file with one session id per line (# comments allowed)")
-    ap.add_argument("--dry-run", action="store_true", help="do not resume; it still sends the read-only goal status request")
+    ap.add_argument("--dry-run", action="store_true", help="send nothing; only list the sessions that would be asked")
     a = ap.parse_args(argv)
     ids = list(a.sessions)
     if a.file:
@@ -34,23 +36,24 @@ def main(argv=None):
     if not ids:
         ap.error("give at least one session id")
     try:
-        api = Api()
+        api = None if a.dry_run else Api()   # no client at all in a dry run: nothing can be sent
     except (ServiceError, OSError, KeyError, ValueError) as e:
         print("error: %s" % str(e)[:200], file=sys.stderr)
         return 1
     errors = 0
     for sid in dict.fromkeys(ids):
         try:
-            reply = api.call("POST", session_path(sid, "/command"), {"name": "goal", "text": ""})
+            path = session_path(sid, "/command")
+            if a.dry_run:
+                print("would ask the goal status, and resume it if paused: %s" % sid)
+                continue
+            reply = api.call("POST", path, {"name": "goal", "text": ""})
             if not reply:
                 raise ServiceError("no goal status in the reply: this OpenCode version may not return it")
             if not is_paused(reply):
                 print('skip (reply does not say "goal paused"): %s' % sid)
                 continue
-            if a.dry_run:
-                print("would resume: %s" % sid)
-                continue
-            api.call("POST", session_path(sid, "/command"), {"name": "goal", "text": "resume"})
+            api.call("POST", path, {"name": "goal", "text": "resume"})
             with open(state_dir() / "resumed.log", "a") as fh:
                 fh.write("%s\t%s\n" % (dt.datetime.now().isoformat(timespec="seconds"), sid))
             print("resumed: %s" % sid)
