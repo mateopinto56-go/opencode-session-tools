@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """opencode-goal-resume: resume paused goals of OpenCode sessions, for example after a server restart.
+Only for OpenCode versions that return the goal status: the API published in December 2026 does not, and nothing is resumed there.
 
   opencode-goal-resume SESSION_ID... [--file LIST.txt] [--dry-run]
 
