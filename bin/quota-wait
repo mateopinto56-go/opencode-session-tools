@@ -12,7 +12,7 @@ by --max-wait and --margin is added; if the reset is later than the cap plus the
 the wait ends. With COMMAND, it is run ONCE after the wait (right away if an account is usable now).
 Exit codes: no command: 0 after the wait; with command: its exit code; 2 usage. Names are never printed.
 """
-import argparse, datetime as dt, json, subprocess, sys, time
+import argparse, datetime as dt, json, re, subprocess, sys, time
 
 
 def ready_at(accounts, now_ms):
@@ -40,7 +40,7 @@ def parse_until(text, now):
     try:
         return max(0.0, float(text) - now)
     except ValueError:
-        return max(0.0, dt.datetime.fromisoformat(text).timestamp() - now)
+        return max(0.0, dt.datetime.fromisoformat(re.sub(r"Z$", "+00:00", text)).timestamp() - now)
 
 
 def main(argv=None):

@@ -470,6 +470,17 @@ class QuotaWait(unittest.TestCase):
         self.assertEqual(self.m.parse_until("+90", 0), 90.0)
         self.assertEqual(self.m.parse_until("150", 100), 50.0)
 
+    def test_parse_until_accepts_z_on_old_python(self):
+        from types import SimpleNamespace
+        from unittest import mock
+
+        def before_3_11(text):  # fromisoformat did not read the final Z until Python 3.11
+            if text.endswith("Z"):
+                raise ValueError("Invalid isoformat string: %r" % text)
+            return dt.datetime.fromisoformat(text)
+        with mock.patch.object(self.m, "dt", SimpleNamespace(datetime=SimpleNamespace(fromisoformat=before_3_11))):
+            self.assertEqual(self.m.parse_until("1970-01-01T00:01:30Z", 0), 90.0)
+
     def run_cli(self, *args):
         return subprocess.run([sys.executable, str(BIN / "quota-wait"), *map(str, args)], capture_output=True, text=True, timeout=30)
 
