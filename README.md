@@ -46,6 +46,8 @@ quota-wait --accounts examples/accounts.example.json --margin 60 -- ./run-job.sh
 session-cap --cap 8 --wait --max-min 30 && ./launch-agent.sh
 ```
 
+Before running these, replace `session-example`, `12345`, `./run-job.sh` and `./launch-agent.sh` with your own session ID, process ID and scripts (the two scripts are not in this repository). **The `quota-wait` line sleeps about 6 hours** with the example accounts file: every account there is exhausted until 2030, so the wait is the `--max-wait` cap (21600 s by default) plus `--margin`. Add `--dry-run` before `--` to print the wait without sleeping or running the command.
+
 Exit codes are documented in each tool's `--help` (for example `opencode-wake`: 10 means a guard skipped the message, 124 means the wait timed out).
 
 ## Limits

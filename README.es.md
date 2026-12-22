@@ -46,6 +46,8 @@ quota-wait --accounts examples/accounts.example.json --margin 60 -- ./run-job.sh
 session-cap --cap 8 --wait --max-min 30 && ./launch-agent.sh
 ```
 
+Antes de ejecutarlos, cambia `session-example`, `12345`, `./run-job.sh` y `./launch-agent.sh` por tu ID de sesión, tu ID de proceso y tus scripts (los dos scripts no están en este repositorio). **La línea de `quota-wait` duerme unas 6 horas** con el archivo de cuentas de ejemplo: todas las cuentas están agotadas hasta 2030, así que la espera es el tope `--max-wait` (21600 s por defecto) más `--margin`. Añade `--dry-run` antes de `--` para ver la espera sin dormir ni ejecutar la orden.
+
 Los códigos de salida están en el `--help` de cada herramienta (por ejemplo `opencode-wake`: 10 significa que un freno omitió el mensaje, 124 que se agotó la espera).
 
 ## Límites
