@@ -435,6 +435,19 @@ class QuotaWait(unittest.TestCase):
     def test_cli_usage_error(self):
         self.assertEqual(self.run_cli().returncode, 2)
 
+    def test_cli_bad_input_is_a_usage_error(self):
+        d = Path(tempfile.mkdtemp())
+        (d / "broken.json").write_text("{")
+        (d / "object.json").write_text("{}")
+        (d / "strings.json").write_text('["a"]')
+        (d / "windows.json").write_text('[{"windows": [1]}]')
+        cases = [["--until", "tomorrow"], ["--until", "+abc"], ["--until", "+-30"]]
+        cases += [["--accounts", d / n] for n in ("missing.json", "broken.json", "object.json", "strings.json", "windows.json")]
+        for args in cases:
+            r = self.run_cli(*args, "--dry-run")
+            self.assertEqual(r.returncode, 2, (args, r.stdout, r.stderr))
+            self.assertNotIn("Traceback", r.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -32,7 +32,10 @@ def ready_at(accounts, now_ms):
 
 def parse_until(text, now):
     if text.startswith("+"):
-        return float(text[1:])
+        seconds = float(text[1:])
+        if not seconds >= 0:
+            raise ValueError("+SECONDS must be zero or positive")
+        return seconds
     try:
         return max(0.0, float(text) - now)
     except ValueError:
@@ -55,14 +58,24 @@ def main(argv=None):
     cmd = a.command[1:] if a.command[:1] == ["--"] else a.command
     now = time.time()
     if a.accounts:
-        with open(a.accounts) as fh:
-            wait = ready_at(json.load(fh), now * 1000)
+        try:
+            with open(a.accounts) as fh:
+                accounts = json.load(fh)
+        except (OSError, ValueError) as e:
+            ap.error("cannot read --accounts: %s" % e)
+        if not (isinstance(accounts, list) and all(isinstance(x, dict) and isinstance(x.get("windows") or [], list)
+                                                   and all(isinstance(w, dict) for w in x.get("windows") or []) for x in accounts)):
+            ap.error("--accounts must hold a list of objects, each with a list of window objects")
+        wait = ready_at(accounts, now * 1000)
         if wait is None:
             wait, source = a.no_data, "no-data"
         else:
             source = "reset-time" if wait > 0 else "available"
     else:
-        wait, source = parse_until(a.until, now), "until"
+        try:
+            wait, source = parse_until(a.until, now), "until"
+        except ValueError as e:
+            ap.error("invalid --until: %s" % e)
     if wait > 0:
         wait = min(wait, a.max_wait) + a.margin
     info = {"wait_seconds": round(wait), "source": source, "dry_run": a.dry_run}
