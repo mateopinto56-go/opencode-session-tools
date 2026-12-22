@@ -17,6 +17,7 @@ class Fake:
         self.sessions = {}
         self.paused = set()
         self.requests = []
+        self.active_delay = 0
         outer = self
 
         class H(http.server.BaseHTTPRequestHandler):
@@ -38,6 +39,7 @@ class Fake:
                     return
                 outer.requests.append(("GET", self.path, None))
                 if self.path == "/api/session/active":
+                    time.sleep(outer.active_delay)
                     return self._send({"data": outer.active})
                 if self.path.startswith("/api/session/"):
                     return self._send({"data": outer.sessions.get(self.path.rsplit("/", 1)[1], {})})
@@ -210,6 +212,14 @@ class Wake(Base):
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--key", "k1")
         self.assertEqual(r.returncode, 10); self.assertIn("duplicate-key", r.stdout)
         self.assertEqual(self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--key", "k2").returncode, 0)
+
+    def test_overlapping_runs_with_the_same_key_send_once(self):
+        self.fake.active_delay = 3   # keeps the first run between its guards and its log entry while the second starts
+        cmd = [sys.executable, str(BIN / "opencode-wake"), "--session", "sess-a", "--message", "hi", "--key", "k1"]
+        runs = [subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env) for _ in range(2)]
+        outs = [p.communicate(timeout=60) for p in runs]
+        self.assertEqual(sorted(p.returncode for p in runs), [0, 10], outs)
+        self.assertEqual(len(self.posts()), 1)
 
     def test_debounce_only_for_self_caused_events(self):
         self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi")

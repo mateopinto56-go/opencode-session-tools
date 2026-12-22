@@ -8,9 +8,10 @@
 
 Guards, in order: debounce (an event caused by the session itself does not wake it again within
 --debounce-min), daily cap per session, idempotency key, then busy check (queue the message or skip).
+Runs wait for each other from the guards to the send; --timeout covers only the wait for the event.
 Exit codes: 0 sent, queued or dry run; 10 skipped by a guard; 124 timed out waiting; 1 service error; 2 usage.
 """
-import argparse, datetime as dt, json, os, re, sys, time
+import argparse, datetime as dt, fcntl, json, os, re, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
 from ost_client import Api, ServiceError, session_path, state_dir  # noqa: E402
 
@@ -119,11 +120,15 @@ def main(argv=None):
     event = wait_event(a)
     if event is None:
         return finish("timeout", 124)
-    now = dt.datetime.now()
     try:
         log = state_dir() / "wake-log.jsonl"
+        # held until main returns, so overlapping runs cannot both pass the guards before either is logged
+        # ponytail: one lock for all sessions; use one per session if a slow service makes runs queue up
+        lock = open(state_dir() / "wake.lock", "w")
+        fcntl.flock(lock, fcntl.LOCK_EX)
     except OSError as e:
         return finish("error", 1, reason=str(e)[:200])
+    now = dt.datetime.now()
     hist = [r for r in history(log) if r.get("session") == a.session and r.get("result") in ("sent", "queued")]
 
     def recent(minutes):

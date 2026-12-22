@@ -18,7 +18,7 @@ git clone <este repositorio> && cd opencode-session-tools && chmod +x bin/*
 export PATH="$PWD/bin:$PATH"
 ```
 
-Python 3.8+. Las herramientas leen la descripción del servicio de `~/.local/state/opencode/service.json` (`{"url": "http://127.0.0.1:PUERTO", "password": "..."}`); cámbialo con `OPENCODE_SERVICE_JSON`. El estado (registros de los frenos) va a `~/.local/state/opencode-session-tools` (`OPENCODE_TOOLS_STATE`). La credencial no sale del proceso: no se imprime ni se registra, y se rechazan las URL que no sean loopback. Hay archivos de ejemplo en `examples/`.
+Python 3.8+. `opencode-wake` necesita Linux o macOS (usa candados de archivo con `fcntl`), no Windows nativo. Las herramientas leen la descripción del servicio de `~/.local/state/opencode/service.json` (`{"url": "http://127.0.0.1:PUERTO", "password": "..."}`); cámbialo con `OPENCODE_SERVICE_JSON`. El estado (registros de los frenos) va a `~/.local/state/opencode-session-tools` (`OPENCODE_TOOLS_STATE`). La credencial no sale del proceso: no se imprime ni se registra, y se rechazan las URL que no sean loopback. Hay archivos de ejemplo en `examples/`.
 
 ## Lo instalamos por ti
 

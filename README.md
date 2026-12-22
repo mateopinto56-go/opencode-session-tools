@@ -18,7 +18,7 @@ git clone <this repo> && cd opencode-session-tools && chmod +x bin/*
 export PATH="$PWD/bin:$PATH"
 ```
 
-Python 3.8+. The tools read the service description from `~/.local/state/opencode/service.json` (`{"url": "http://127.0.0.1:PORT", "password": "..."}`); change it with `OPENCODE_SERVICE_JSON`. State (logs for the guards) goes to `~/.local/state/opencode-session-tools` (`OPENCODE_TOOLS_STATE`). The credential never leaves the process: it is not printed or logged, and non-loopback URLs are refused. See `examples/` for sample files.
+Python 3.8+. `opencode-wake` needs Linux or macOS (it uses `fcntl` file locks), not native Windows. The tools read the service description from `~/.local/state/opencode/service.json` (`{"url": "http://127.0.0.1:PORT", "password": "..."}`); change it with `OPENCODE_SERVICE_JSON`. State (logs for the guards) goes to `~/.local/state/opencode-session-tools` (`OPENCODE_TOOLS_STATE`). The credential never leaves the process: it is not printed or logged, and non-loopback URLs are refused. See `examples/` for sample files.
 
 ## We install it for you
 
