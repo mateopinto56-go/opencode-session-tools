@@ -32,17 +32,27 @@ Cuéntanos qué usas hoy y te respondemos con alcance y plazo antes de empezar: 
 
 ## Ejemplos
 
+Avisar a una sesión cuando termina una compilación larga, en cola si está ocupada. Una vez enviada, la misma clave se omite durante 24 horas (`--key-hours`); si se pierde la respuesta (salida 1), la clave no queda registrada y repetir puede enviarlo dos veces:
+
 ```sh
-# avisar a una sesión cuando termina una compilación larga, en cola si está ocupada; una vez enviada, la misma clave se omite durante 24 horas (--key-hours); si se pierde la respuesta (salida 1), la clave no queda registrada y repetir puede enviarlo dos veces
 opencode-wake --session session-example --message "build finished, check the result" --after-pid 12345 --key build-42
+```
 
-# ver las sesiones de una lista sin enviar nada; quita --dry-run para consultar el estado de cada goal y reanudar los pausados
+Ver las sesiones de una lista sin enviar nada; quita `--dry-run` para consultar el estado de cada goal y reanudar los pausados:
+
+```sh
 opencode-goal-resume --file examples/sessions.example.txt --dry-run
+```
 
-# esperar al reinicio de la primera cuenta (6 horas como mucho por defecto, más el margen) y ejecutar el trabajo una vez; añade --dry-run antes del -- para ver antes la espera
+Esperar al reinicio de la primera cuenta (6 horas como mucho por defecto, más el margen) y ejecutar el trabajo una vez; añade `--dry-run` antes del `--` para ver antes la espera:
+
+```sh
 quota-wait --accounts examples/accounts.example.json --margin 60 -- ./run-job.sh
+```
 
-# lanzar otro agente solo si trabajan menos de 8
+Lanzar otro agente solo si trabajan menos de 8:
+
+```sh
 session-cap --cap 8 --wait --max-min 30 && ./launch-agent.sh
 ```
 

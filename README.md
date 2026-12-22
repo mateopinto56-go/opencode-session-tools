@@ -32,17 +32,27 @@ Tell us what you run today and you get scope and timeline before any work starts
 
 ## Examples
 
+Tell a session when a long build ends, queued if it is busy. Once sent, the same key is skipped for 24 hours (`--key-hours`); if the reply is lost (exit 1), the key is not recorded and a retry may send it twice:
+
 ```sh
-# tell a session when a long build ends, queued if it is busy; once sent, the same key is skipped for 24 hours (--key-hours); if the reply is lost (exit 1), the key is not recorded and a retry may send it twice
 opencode-wake --session session-example --message "build finished, check the result" --after-pid 12345 --key build-42
+```
 
-# list the sessions in a file without sending anything; remove --dry-run to ask each goal's status and resume the paused ones
+List the sessions in a file without sending anything; remove `--dry-run` to ask each goal's status and resume the paused ones:
+
+```sh
 opencode-goal-resume --file examples/sessions.example.txt --dry-run
+```
 
-# wait for the first account to reset (6 hours at most by default, plus the margin), then run the job once; add --dry-run before the -- to see the wait first
+Wait for the first account to reset (6 hours at most by default, plus the margin), then run the job once; add `--dry-run` before the `--` to see the wait first:
+
+```sh
 quota-wait --accounts examples/accounts.example.json --margin 60 -- ./run-job.sh
+```
 
-# only launch another agent if fewer than 8 are working
+Only launch another agent if fewer than 8 are working:
+
+```sh
 session-cap --cap 8 --wait --max-min 30 && ./launch-agent.sh
 ```
 
