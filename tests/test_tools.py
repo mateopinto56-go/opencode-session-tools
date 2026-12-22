@@ -362,6 +362,18 @@ class Wake(Base):
         self.assertEqual(r.returncode, 10, r.stdout + r.stderr)
         self.assertIn("duplicate-key", r.stdout)
 
+    def test_guard_window_out_of_range_is_a_usage_error(self):
+        # a window that cannot be computed must stop the tool: ignoring it would turn the guard off
+        log = self.tmp / "state" / "wake-log.jsonl"; log.parent.mkdir(parents=True)
+        log.write_text(json.dumps({"session": "sess-a", "result": "sent", "key": "k1", "ts": dt.datetime.now().isoformat()}) + "\n")
+        for flag, guard in (("--key-hours", ("--key", "k1")), ("--debounce-min", ("--origin", "sess-a"))):
+            for value in ("1e12", "1e300", "inf", "nan"):
+                with self.subTest(flag=flag, value=value):
+                    r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", *guard, flag, value)
+                    self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                    self.assertIn(flag + " is out of range", r.stderr)
+        self.assertEqual(self.fake.requests, [])
+
     def test_after_line_sees_new_lines_after_truncation(self):
         log = self.tmp / "rotated.log"; log.write_text("old line\n" * 200)
         done = threading.Event()

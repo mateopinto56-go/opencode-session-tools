@@ -105,6 +105,12 @@ def main(argv=None):
     if sum(1 for t in (a.after_pid, a.after_file, a.after_line) if t) > 1:
         ap.error("give at most one of --after-pid, --after-file, --after-line")
 
+    for flag, minutes in (("--debounce-min", a.debounce_min), ("--key-hours", a.key_hours * 60)):
+        try:
+            dt.datetime.now() - dt.timedelta(minutes=minutes)
+        except (OverflowError, ValueError):   # too large, infinite or not a number
+            ap.error("%s is out of range" % flag)
+
     if a.after_line:
         try:
             re.compile(a.after_line[1])
@@ -133,13 +139,14 @@ def main(argv=None):
     hist = [r for r in history(log) if r.get("session") == a.session and r.get("result") in ("sent", "queued")]
 
     def recent(minutes):
+        since = now - dt.timedelta(minutes=minutes)   # outside the try: a bad window must not discard every record
         out = []
         for r in hist:
             try:
                 ts = dt.datetime.fromisoformat(r["ts"])
                 if ts.tzinfo is not None:
                     ts = ts.astimezone().replace(tzinfo=None)   # compare in local time, like "now"
-                if ts >= now - dt.timedelta(minutes=minutes):
+                if ts >= since:
                     out.append(r)
             except (KeyError, TypeError, ValueError, OverflowError):
                 pass
