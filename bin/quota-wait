@@ -80,7 +80,8 @@ def main(argv=None):
     if wait > 0:
         wait = min(wait, a.max_wait) + a.margin
     info = {"wait_seconds": round(wait), "source": source, "dry_run": a.dry_run}
-    print(json.dumps(info) if a.json else "wait %ds (%s)%s" % (wait, source, " [dry run]" if a.dry_run else ""))
+    print(json.dumps(info) if a.json else "wait %ds (%s)%s" % (wait, source, " [dry run]" if a.dry_run else ""),
+          flush=True)  # a file or a pipe would get this line only after the wait
     if a.dry_run:
         return 0
     if wait > 0:

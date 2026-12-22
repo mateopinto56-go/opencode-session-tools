@@ -501,6 +501,19 @@ class QuotaWait(unittest.TestCase):
         r = self.run_cli("--until", "+0", "--margin", "0", "--", "sh", "-c", "exit 4")
         self.assertEqual(r.returncode, 4)
 
+    def test_cli_shows_the_wait_before_waiting_when_output_is_a_file(self):
+        out = Path(tempfile.mkdtemp()) / "out.txt"
+        env = {k: v for k, v in os.environ.items() if k != "PYTHONUNBUFFERED"}
+        with open(out, "w") as fh:
+            p = subprocess.Popen([sys.executable, str(BIN / "quota-wait"), "--until", "+60", "--margin", "0"], stdout=fh, env=env)
+        try:
+            deadline = time.time() + 20
+            while not out.read_text() and time.time() < deadline:
+                time.sleep(0.05)
+            self.assertIn("wait 60s", out.read_text()); self.assertIsNone(p.poll())
+        finally:
+            p.kill(); p.wait()
+
     def test_cli_usage_error(self):
         self.assertEqual(self.run_cli().returncode, 2)
 
