@@ -367,12 +367,20 @@ class Wake(Base):
         log = self.tmp / "state" / "wake-log.jsonl"; log.parent.mkdir(parents=True)
         log.write_text(json.dumps({"session": "sess-a", "result": "sent", "key": "k1", "ts": dt.datetime.now().isoformat()}) + "\n")
         for flag, guard in (("--key-hours", ("--key", "k1")), ("--debounce-min", ("--origin", "sess-a"))):
-            for value in ("1e12", "1e300", "inf", "nan"):
+            for value in ("1e12", "1e300", "inf", "nan", "-1", "-0.5"):
                 with self.subTest(flag=flag, value=value):
                     r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", *guard, flag, value)
                     self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
                     self.assertIn(flag + " is out of range", r.stderr)
         self.assertEqual(self.fake.requests, [])
+
+    def test_zero_guard_window_turns_the_guard_off(self):
+        log = self.tmp / "state" / "wake-log.jsonl"; log.parent.mkdir(parents=True)
+        log.write_text(json.dumps({"session": "sess-a", "result": "sent", "key": "k1", "ts": dt.datetime.now().isoformat()}) + "\n")
+        for flag, guard in (("--key-hours", ("--key", "k1")), ("--debounce-min", ("--origin", "sess-a"))):
+            with self.subTest(flag=flag):
+                r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--dry-run", *guard, flag, "0")
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_after_line_sees_new_lines_after_truncation(self):
         log = self.tmp / "rotated.log"; log.write_text("old line\n" * 200)
