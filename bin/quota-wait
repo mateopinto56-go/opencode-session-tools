@@ -12,9 +12,10 @@ by --max-wait and --margin is added; if the reset is later than the cap plus the
 the wait ends. --margin can be negative, to start a little before the reset (or the cap), but not before now: a negative
 margin longer than the wait is a usage error and nothing runs.
 With COMMAND, it is run ONCE after the wait (right away if an account is usable now).
-Exit codes: no command: 0 after the wait; with command: its exit code; 2 usage. Names are never printed.
+Exit codes: no command: 0 after the wait; with command: its exit code, or 127 if it cannot be started
+(one that is not found is reported before the wait); 2 usage. Names are never printed.
 """
-import argparse, datetime as dt, json, math, re, subprocess, sys, time
+import argparse, datetime as dt, json, math, re, shutil, subprocess, sys, time
 
 MAX_SLEEP = 1e9   # seconds, about 31 years; time.sleep fails with a traceback a little above this
 
@@ -109,9 +110,16 @@ def main(argv=None):
           flush=True)  # a file or a pipe would get this line only after the wait
     if a.dry_run:
         return 0
+    if cmd and not shutil.which(cmd[0]):   # better now than after hours of waiting
+        print("quota-wait: command not found or not executable: %s" % cmd[0], file=sys.stderr)
+        return 127
     if wait > 0:
         time.sleep(wait)
-    return subprocess.run(cmd).returncode if cmd else 0
+    try:
+        return subprocess.run(cmd).returncode if cmd else 0
+    except OSError as e:
+        print("quota-wait: cannot start %s: %s" % (cmd[0], e), file=sys.stderr)
+        return 127
 
 
 if __name__ == "__main__":

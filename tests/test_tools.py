@@ -676,6 +676,20 @@ class QuotaWait(unittest.TestCase):
                 r = self.run_cli(*args, "--margin", "0", "--dry-run", "--json")
                 self.assertEqual((r.returncode, json.loads(r.stdout or "{}").get("wait_seconds")), (0, want), r.stderr)
 
+    def test_cli_command_that_cannot_start_is_127(self):
+        start = time.monotonic()
+        r = self.run_cli("--until", "+20", "--margin", "0", "--", "./no-such-command")
+        self.assertEqual(r.returncode, 127, r.stdout + r.stderr)
+        self.assertNotIn("Traceback", r.stderr); self.assertIn("./no-such-command", r.stderr)
+        self.assertLess(time.monotonic() - start, 15, "it must be reported before the wait")
+        broken = Path(tempfile.mkdtemp()) / "job"   # it is found, but it only fails when it starts
+        broken.write_text("#!/no/such/interpreter\n"); broken.chmod(0o755)
+        r = self.run_cli("--until", "+0", "--", broken)
+        self.assertEqual(r.returncode, 127, r.stdout + r.stderr); self.assertNotIn("Traceback", r.stderr)
+
+    def test_cli_dry_run_does_not_need_the_command(self):
+        self.assertEqual(self.run_cli("--until", "+20", "--dry-run", "--", "./no-such-command").returncode, 0)
+
     def test_cli_wait_too_long_to_sleep_is_a_usage_error(self):
         r = self.run_cli("--until", "inf", "--max-wait", "inf", "--dry-run")
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr); self.assertNotIn("Traceback", r.stderr)
