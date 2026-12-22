@@ -325,6 +325,21 @@ class GoalResume(Base):
     def test_no_sessions_is_usage_error(self):
         self.assertEqual(self.run_tool("opencode-goal-resume").returncode, 2)
 
+    def test_missing_list_file_is_a_usage_error(self):
+        r = self.run_tool("opencode-goal-resume", "--file", self.tmp / "missing.txt")
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+
+
+class GoalResumeNoService(unittest.TestCase):
+    def test_missing_service_file_is_an_error_not_a_traceback(self):
+        missing = os.path.join(tempfile.mkdtemp(), "service.json")
+        r = subprocess.run([sys.executable, str(BIN / "opencode-goal-resume"), "sess-a", "--dry-run"], capture_output=True, text=True,
+                           env={**os.environ, "OPENCODE_SERVICE_JSON": missing}, timeout=60)
+        self.assertEqual(r.returncode, 1)
+        self.assertTrue(r.stderr.startswith("error: "), r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+
 
 class SessionCap(Base):
     def test_room_and_cap(self):
