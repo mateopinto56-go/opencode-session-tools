@@ -1,5 +1,6 @@
-import base64, datetime as dt, http.server, json, os, subprocess, sys, tempfile, threading, time, unittest
+import base64, datetime as dt, http.server, json, os, pty, select, signal, subprocess, sys, tempfile, threading, time, unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 BIN = ROOT / "bin"
@@ -701,6 +702,92 @@ class QuotaWait(unittest.TestCase):
                 r = self.run_cli("--accounts", f, "--dry-run", "--json")
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertEqual(json.loads(r.stdout)["source"], "no-data")
+
+    NOW = [sys.executable, str(BIN / "quota-wait"), "--until", "+0", "--margin", "0", "--"]
+
+    def signalled(self, signum, script, **popen):
+        """Send signum to quota-wait only, once the command says READY; returns its exit code and the rest of the output.
+        The output ends when every process that can write to it has ended, so a survivor is a timeout."""
+        p = subprocess.Popen([*self.NOW, "sh", "-c", script], stdout=subprocess.PIPE, start_new_session=True, **popen)
+        self.addCleanup(p.stdout.close)
+        while p.stdout.readline() != b"READY\n":
+            self.assertIsNone(p.poll())
+        time.sleep(0.2)
+        p.send_signal(signum)
+        try:
+            out = p.communicate(timeout=10)[0]
+        except subprocess.TimeoutExpired:
+            self.fail("the command, or a process it started, is still running")
+        return p.returncode, out
+
+    def test_signal_stops_the_command_and_what_it_started(self):
+        for signum in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+            with self.subTest(signum):
+                # python, not "sleep &": a shell starts its background jobs with SIGINT ignored
+                script = "echo READY; '%s' -c 'import time; time.sleep(25)'; echo NEXT" % sys.executable
+                code, out = self.signalled(signum, script, stderr=subprocess.DEVNULL)
+                self.assertEqual(code, 128 + signum); self.assertNotIn(b"NEXT", out)
+
+    def test_signal_reaches_background_children_and_leaves_time_to_clean_up(self):
+        code, out = self.signalled(signal.SIGTERM, "trap 'sleep 1; echo CLEAN; exit 0' TERM; sleep 25 & echo READY; wait")
+        self.assertEqual((code, out), (128 + signal.SIGTERM, b"CLEAN\n"))
+
+    def test_nohup_keeps_the_command_running(self):
+        code, out = self.signalled(signal.SIGHUP, "echo READY; sleep 1; echo DONE",
+                                   preexec_fn=lambda: signal.signal(signal.SIGHUP, signal.SIG_IGN))
+        self.assertEqual((code, out), (0, b"DONE\n"))
+
+    def test_command_ended_by_a_signal_gives_128_plus_the_signal(self):
+        self.assertEqual(self.run_cli("--until", "+0", "--margin", "0", "--", "sh", "-c", "kill -TERM $$").returncode, 143)
+
+    def in_terminal(self, argv, keys):
+        """Run argv in a terminal of its own and type keys after READY; returns the output and the wait status."""
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.execv(argv[0], argv)
+        out, limit, typed = b"", time.time() + 20, False
+        while time.time() < limit:
+            if select.select([fd], [], [], 0.1)[0]:
+                try:
+                    data = os.read(fd, 4096)
+                except OSError:   # Linux: every process has closed the terminal
+                    break
+                if not data:
+                    break
+                out += data
+            if b"READY" in out and not typed:
+                time.sleep(0.3); os.write(fd, keys); typed = True
+        else:
+            os.kill(pid, signal.SIGKILL)
+        os.close(fd)
+        return out, os.waitpid(pid, 0)[1]
+
+    def test_ctrl_c_reaches_the_command_once_and_leaves_time_to_clean_up(self):
+        child = """import signal, sys, time
+n = []
+signal.signal(signal.SIGINT, lambda *a: n.append(1))
+print("READY", flush=True)
+while not n: time.sleep(0.05)
+t = time.time()
+while time.time() - t < 1.5: time.sleep(0.05)
+print("SIGINT=%d" % len(n), flush=True); sys.exit(5)"""
+        out, status = self.in_terminal([*self.NOW, sys.executable, "-c", child], b"\x03")
+        self.assertIn(b"SIGINT=1", out); self.assertNotIn(b"Traceback", out)
+        self.assertEqual((os.WIFEXITED(status), os.WEXITSTATUS(status)), (True, 5))
+
+    def test_ctrl_c_also_stops_the_script_that_called_quota_wait(self):
+        script = '"$@"; echo NEXT'
+        out, _ = self.in_terminal(["/bin/bash", "-c", script, "script", *self.NOW, "sh", "-c", "echo READY; sleep 25"], b"\x03")
+        self.assertIn(b"READY", out); self.assertNotIn(b"NEXT", out)
+
+    def test_ctrl_c_that_already_ended_the_command_is_not_passed_on(self):
+        with mock.patch("builtins.open"), mock.patch.object(self.m.os, "tcgetpgrp", return_value=os.getpgrp()), \
+             mock.patch.object(self.m.os, "getpgid", side_effect=ProcessLookupError):   # macOS, for an ended process
+            self.assertTrue(self.m.terminal_reaches(12345))
+
+    def test_command_can_read_from_the_terminal(self):
+        out, status = self.in_terminal([*self.NOW, "sh", "-c", "echo READY; read x; echo got-$x"], b"hello\n")
+        self.assertIn(b"got-hello", out); self.assertEqual(status, 0)
 
 
 if __name__ == "__main__":

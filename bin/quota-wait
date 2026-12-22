@@ -12,10 +12,15 @@ by --max-wait and --margin is added; if the reset is later than the cap plus the
 the wait ends. --margin can be negative, to start a little before the reset (or the cap), but not before now: a negative
 margin longer than the wait is a usage error and nothing runs.
 With COMMAND, it is run ONCE after the wait (right away if an account is usable now).
-Exit codes: no command: 0 after the wait; with command: its exit code, or 127 if it cannot be started
-(one that is not found is reported before the wait); 2 usage. Names are never printed.
+Exit codes: no command: 0 after the wait; with command: its exit code (128+N if signal N ended it, or if
+quota-wait got signal N and passed it on), or 127 if it cannot be started (one that is not found is reported before the
+wait); 2 usage. Names are never printed.
+While the command runs, SIGTERM, SIGHUP and SIGINT sent to quota-wait are passed on to it and to the processes it started
+(found with ps; without ps, only to the command), and quota-wait ends when the command does. With nohup, SIGHUP stays
+ignored. Ctrl-C reaches the command as if you had run it directly, with all the time it needs to clean up. For that reason
+quota-wait does not pass SIGINT on in the foreground of a terminal: to stop it from another terminal, use SIGTERM.
 """
-import argparse, datetime as dt, json, math, re, shutil, subprocess, sys, time
+import argparse, datetime as dt, json, math, os, re, shutil, signal, subprocess, sys, time
 
 MAX_SLEEP = 1e9   # seconds, about 31 years; time.sleep fails with a traceback a little above this
 
@@ -57,6 +62,66 @@ def parse_until(text, now):
         return max(0.0, epoch - now)
     except ValueError:
         return max(0.0, dt.datetime.fromisoformat(re.sub(r"Z$", "+00:00", text)).timestamp() - now)
+
+
+def terminal_reaches(pid):
+    """True if this program and pid share the foreground of a terminal: Ctrl-C has already reached both."""
+    try:
+        with open("/dev/tty") as tty:
+            return os.tcgetpgrp(tty.fileno()) == os.getpgrp() == os.getpgid(pid)
+    except ProcessLookupError:   # macOS: Ctrl-C has already ended it
+        return True
+    except OSError:
+        return False
+
+
+def descendants(pid):
+    """The processes started by pid, and by those, parents first. Empty if ps is not available."""
+    try:
+        rows = subprocess.run(["ps", "-axo", "pid=,ppid="], capture_output=True, text=True).stdout.splitlines()
+    except OSError:
+        return []
+    children = {}
+    for child, parent in (map(int, row.split()) for row in rows):
+        children.setdefault(parent, []).append(child)
+    found = [pid]
+    for parent in found:   # it grows while it is read
+        found += children.get(parent, [])
+    return found[1:]
+
+
+def run(cmd):
+    """Run cmd and return its exit code. It stays in our process group: in its own it could not read from the terminal."""
+    if os.name != "posix":   # Windows has no SIGHUP and no process groups like these
+        return subprocess.run(cmd).returncode
+    child, passed = None, []
+
+    def pass_on(signum, _frame=None):
+        if child and signum == signal.SIGINT and terminal_reaches(child.pid):
+            return
+        passed.append(signum)
+        if child:
+            others = descendants(child.pid)
+            child.send_signal(signum)
+            for pid in others:
+                try:
+                    os.kill(pid, signum)
+                except OSError:   # already gone, or not ours
+                    pass
+
+    for signum in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        if signal.getsignal(signum) != signal.SIG_IGN:   # nohup
+            signal.signal(signum, pass_on)
+    child = subprocess.Popen(cmd)
+    if passed:   # it came while the command was starting
+        pass_on(passed[0])
+    code = child.wait()
+    if passed:
+        return 128 + passed[0]
+    if code == -signal.SIGINT:   # end the same way, so that Ctrl-C also stops a shell script that called us
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
+        os.kill(os.getpid(), signal.SIGINT)
+    return code if code >= 0 else 128 - code
 
 
 def main(argv=None):
@@ -116,7 +181,7 @@ def main(argv=None):
     if wait > 0:
         time.sleep(wait)
     try:
-        return subprocess.run(cmd).returncode if cmd else 0
+        return run(cmd) if cmd else 0
     except OSError as e:
         print("quota-wait: cannot start %s: %s" % (cmd[0], e), file=sys.stderr)
         return 127
