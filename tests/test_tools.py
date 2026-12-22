@@ -419,19 +419,25 @@ class GoalResume(Base):
             self.assertIn("cannot start with -", r.stderr)
             self.assertEqual(self.fake.requests, [], "nothing may be sent, not even for the valid id")
 
-    def test_missing_list_file_is_a_usage_error(self):
-        r = self.run_tool("opencode-goal-resume", "--file", self.tmp / "missing.txt")
-        self.assertEqual(r.returncode, 2, r.stderr)
+    def test_missing_service_file_is_1(self):
+        self.env["OPENCODE_SERVICE_JSON"] = str(self.tmp / "missing-service.json")
+        r = self.run_tool("opencode-goal-resume", "sess-p")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("error:", r.stderr)
         self.assertNotIn("Traceback", r.stderr)
 
+    def test_undecodable_file_flag_is_2(self):
+        self.env["PYTHONUTF8"] = "1"
+        path = self.tmp / "invalid-utf8.txt"
+        path.write_bytes(b"\xff")
+        r = self.run_tool("opencode-goal-resume", "--file", path)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("cannot read --file", r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
 
-class GoalResumeNoService(unittest.TestCase):
-    def test_missing_service_file_is_an_error_not_a_traceback(self):
-        missing = os.path.join(tempfile.mkdtemp(), "service.json")
-        r = subprocess.run([sys.executable, str(BIN / "opencode-goal-resume"), "sess-a"], capture_output=True, text=True,
-                           env={**os.environ, "OPENCODE_SERVICE_JSON": missing}, timeout=60)
-        self.assertEqual(r.returncode, 1)
-        self.assertTrue(r.stderr.startswith("error: "), r.stderr)
+    def test_missing_file_flag_is_2(self):
+        r = self.run_tool("opencode-goal-resume", "--file", self.tmp / "missing.txt")
+        self.assertEqual(r.returncode, 2)
         self.assertNotIn("Traceback", r.stderr)
 
 

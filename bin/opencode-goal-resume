@@ -32,8 +32,8 @@ def main(argv=None):
         try:
             with open(a.file) as fh:
                 ids += [l.split("#")[0].strip() for l in fh if l.split("#")[0].strip()]
-        except (OSError, UnicodeDecodeError) as e:
-            ap.error("cannot read --file: %s" % e)
+        except (OSError, UnicodeError) as e:
+            ap.error("cannot read --file %s: %s" % (a.file, e))
     if not ids:
         ap.error("give at least one session id")
     if any(s.startswith("-") for s in ids):
