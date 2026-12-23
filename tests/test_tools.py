@@ -839,7 +839,7 @@ class QuotaWait(unittest.TestCase):
     def test_cli_numbers_that_would_skip_the_wait_are_usage_errors(self):
         no_data = self.accounts('[{"windows": [{"exhausted": true}]}]')
         until = ("--until", "+9")
-        cases = [(until, "--max-wait=-5"), (until, "--max-wait=nan"), (until, "--margin=-20"), (until, "--margin=nan"),
+        cases = [(until, "--max-wait=-5"), (until, "--max-wait=nan"), (until, "--margin=nan"),
                  (until, "--margin=inf"), (until, "--margin=-inf"), (until, "--no-data=-5"), (until, "--no-data=nan"),
                  (("--accounts", no_data), "--no-data=-5"), (("--accounts", no_data), "--no-data=nan"),
                  (("--until", "nan"), "--margin=0")]
@@ -850,7 +850,7 @@ class QuotaWait(unittest.TestCase):
                 self.assertNotIn("RAN", r.stdout); self.assertNotIn("Traceback", r.stderr)
                 self.assertIn(source[1] if source[1] == "nan" else option.split("=")[0], r.stderr.splitlines()[-1])
 
-    def test_cli_negative_margin_starts_early_but_never_before_now(self):
+    def test_cli_negative_margin_starts_early_or_at_once(self):
         def wait(*args):
             r = self.run_cli(*args, "--dry-run", "--json")
             self.assertEqual(r.returncode, 0, r.stderr)
@@ -858,8 +858,10 @@ class QuotaWait(unittest.TestCase):
         self.assertEqual(wait("--until", "+30", "--margin", "-10"), 20)
         self.assertEqual(wait("--until", "+30", "--margin", "-30"), 0)
         self.assertEqual(wait("--until", "+30", "--max-wait", "20", "--margin", "-15"), 5)
-        r = self.run_cli("--until", "+30", "--max-wait", "10", "--margin", "-15", "--dry-run")
-        self.assertEqual(r.returncode, 2, r.stdout)
+        self.assertEqual(wait("--until", "+10", "--margin", "-30"), 0)
+        self.assertEqual(wait("--until", "+30", "--max-wait", "10", "--margin", "-15"), 0)
+        r = self.run_cli("--until", "+10", "--margin", "-30", "--", "sh", "-c", "exit 4", timeout=8)
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
 
     def test_cli_values_that_mean_no_limit_still_work(self):
         no_data = self.accounts('[{"windows": [{"exhausted": true}]}]')

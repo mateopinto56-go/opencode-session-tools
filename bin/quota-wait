@@ -9,8 +9,8 @@ FILE.json: [{"name": "a", "windows": [{"resetAt": 1767225600000, "exhausted": tr
 exhausted; one without "windows" has no data. Otherwise it is ready when its LATEST exhausted window resets. The target is the account
 that becomes ready first; if no account has reset data, --no-data seconds are used. The wait is capped
 by --max-wait and --margin is added; if the reset is later than the cap plus the margin, quota is not back yet when
-the wait ends. --margin can be negative, to start a little before the reset (or the cap), but not before now: a negative
-margin longer than the wait is a usage error and nothing runs.
+the wait ends. --margin can be negative, to start a little before the reset (or the cap); if it is
+longer than the wait, there is no wait.
 With COMMAND, it is run ONCE after the wait (right away if an account is usable now).
 Exit codes: no command: 0 after the wait; with command: its exit code (128+N if signal N ended it, or if
 quota-wait got signal N and passed it on), or 127 if it cannot be started (one that is not found is reported before the
@@ -169,10 +169,7 @@ def main(argv=None):
         except ValueError:
             ap.error("invalid --until %r: use ISO_TIME, EPOCH_SECONDS or +SECONDS (zero or positive)" % a.until)
     if wait > 0:
-        wait = min(wait, a.max_wait)
-        if wait + a.margin < 0:
-            ap.error("--margin %g is longer than the wait (%ds): it would start before now" % (a.margin, wait))
-        wait += a.margin
+        wait = max(0.0, min(wait, a.max_wait) + a.margin)   # a negative margin longer than the wait: start now
         if wait > MAX_SLEEP:
             ap.error("the wait is too long (over %d seconds): lower --max-wait or --margin" % MAX_SLEEP)
     info = {"wait_seconds": round(wait), "source": source, "dry_run": a.dry_run}
