@@ -660,6 +660,11 @@ class GoalResume(Base):
                 r = self.run_tool("opencode-goal-resume", "sess-p")
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("no goal status", r.stderr)
 
+    def test_status_next_to_empty_data_is_read(self):
+        self.fake.server.RequestHandlerClass.do_POST = lambda h: (h.rfile.read(int(h.headers["Content-Length"])), h._send({"message": "Goal paused", "data": None}))
+        r = self.run_tool("opencode-goal-resume", "sess-p")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("resumed: sess-p", r.stdout)
+
 
 class SessionCap(Base):
     def test_bad_environment_cap_is_a_usage_error(self):
