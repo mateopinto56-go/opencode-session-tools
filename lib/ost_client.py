@@ -85,8 +85,16 @@ class Api:
                 time.sleep(self.backoff * (2 ** i))
         raise ServiceError(last or "failed")
 
+    def _data(self, route, kinds):
+        """The "data" of a reply. A reply without it is an error: it does not mean that there is nothing."""
+        reply = self.call("GET", route)
+        data = reply.get("data") if isinstance(reply, dict) else None
+        if not isinstance(data, kinds):
+            raise ServiceError("unexpected reply from the service: no session data in it")
+        return data
+
     def active_sessions(self):
-        return (self.call("GET", "/api/session/active") or {}).get("data") or {}
+        return self._data("/api/session/active", (dict, list))
 
     def session(self, sid):
-        return (self.call("GET", session_path(sid)) or {}).get("data") or {}
+        return self._data(session_path(sid), dict)

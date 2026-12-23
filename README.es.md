@@ -66,7 +66,7 @@ Los códigos de salida están en el `--help` de cada herramienta (por ejemplo `o
 
 ## Límites
 
-Los endpoints usados (`/api/session/active`, `/api/session/{id}`, `/api/session/{id}/prompt`, `/api/session/{id}/command`) pertenecen a la versión de OpenCode que ejecutes y pueden cambiar; las pruebas usan un servicio local falso, no uno real. `session-cap --match` filtra sobre el registro de la sesión como texto JSON, lo cual es una heurística.
+Los endpoints usados (`/api/session/active`, `/api/session/{id}`, `/api/session/{id}/prompt`, `/api/session/{id}/command`) pertenecen a la versión de OpenCode que ejecutes y pueden cambiar; las pruebas usan un servicio local falso, no uno real. Si una respuesta no trae los datos de sesión que esperan, `session-cap` y `opencode-wake` dan un error del servicio (salida 3 y 1) en vez de entender que no trabaja nadie. `session-cap --match` filtra sobre el registro de la sesión como texto JSON, lo cual es una heurística.
 
 ## Pruebas
 

@@ -183,6 +183,26 @@ class Client(Base):
         with self.assertRaises(ost_client.ServiceError):
             ost_client.Api(self.svc).active_sessions()
 
+    def answer(self, reply, method="do_GET"):
+        setattr(self.fake.server.RequestHandlerClass, method, reply)
+
+    def test_reply_without_session_data_is_a_service_error(self):
+        for reply in ({"sess-a": {"type": "busy"}}, {"error": "boom"}, [], {"data": None}):
+            with self.subTest(reply=reply):
+                self.answer(lambda h: h._send(reply))
+                r = self.run_tool("session-cap", "--cap", "1")
+                self.assertEqual(r.returncode, 3, r.stdout + r.stderr); self.assertNotIn("Traceback", r.stderr)
+                r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--if-busy", "skip")
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertNotIn("Traceback", r.stderr)
+        self.assertEqual(self.posts(), [])
+        self.answer(lambda h: h._send({"data": {}}))
+        self.assertEqual(self.run_tool("session-cap", "--cap", "1").returncode, 0)
+
+    def test_session_record_without_data_is_a_service_error(self):
+        self.answer(lambda h: h._send({"data": {"a": {}}} if h.path.endswith("/active") else {"model": "big"}))
+        r = self.run_tool("session-cap", "--cap", "1", "--match", "big")
+        self.assertEqual(r.returncode, 3, r.stdout + r.stderr); self.assertNotIn("Traceback", r.stderr)
+
 
 class Wake(Base):
     def test_sends_message_to_idle_session(self):

@@ -66,7 +66,7 @@ Exit codes are documented in each tool's `--help` (for example `opencode-wake`: 
 
 ## Limits
 
-The endpoints used (`/api/session/active`, `/api/session/{id}`, `/api/session/{id}/prompt`, `/api/session/{id}/command`) belong to the OpenCode version you run and may change; the tests run against a fake local service, not against a real one. `session-cap --match` filters on the session record as JSON text, which is a heuristic.
+The endpoints used (`/api/session/active`, `/api/session/{id}`, `/api/session/{id}/prompt`, `/api/session/{id}/command`) belong to the OpenCode version you run and may change; the tests run against a fake local service, not against a real one. If a reply does not carry the session data the tools expect, `session-cap` and `opencode-wake` report a service error (exit 3 and 1) instead of taking it as "nobody is working". `session-cap --match` filters on the session record as JSON text, which is a heuristic.
 
 ## Tests
 
