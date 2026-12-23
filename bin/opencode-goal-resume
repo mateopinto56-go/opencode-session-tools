@@ -10,7 +10,7 @@ starts the agent and uses quota.
 For each session it asks for the goal status (command "goal" with empty text). Only if the
 answer says the goal is paused does it send "goal resume". It never creates or changes goals.
 Every resumed session is appended to resumed.log in the state directory.
-Exit codes: 0 done (even if nothing was paused); 1 at least one invalid id, service error or empty reply; 2 usage.
+Exit codes: 0 done (even if nothing was paused); 1 at least one invalid id, service error, empty reply or log that cannot be written; 2 usage.
 """
 import argparse, datetime as dt, json, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
@@ -40,6 +40,8 @@ def main(argv=None):
         ap.error("a session id cannot start with -")
     try:
         api = None if a.dry_run else Api()   # no client at all in a dry run: nothing can be sent
+        if not a.dry_run:
+            open(state_dir() / "resumed.log", "a").close()   # fail before resuming, not halfway through the list
     except (ServiceError, OSError, KeyError, ValueError) as e:
         print("error: %s" % str(e)[:200], file=sys.stderr)
         return 1
@@ -57,10 +59,10 @@ def main(argv=None):
                 print('skip (reply does not say "goal paused"): %s' % sid)
                 continue
             api.call("POST", path, {"name": "goal", "text": "resume"})
+            print("resumed: %s" % sid)
             with open(state_dir() / "resumed.log", "a") as fh:
                 fh.write("%s\t%s\n" % (dt.datetime.now().isoformat(timespec="seconds"), sid))
-            print("resumed: %s" % sid)
-        except ServiceError as e:
+        except (ServiceError, OSError) as e:
             errors += 1
             print("error: %s (%s)" % (sid, e), file=sys.stderr)
     return 1 if errors else 0

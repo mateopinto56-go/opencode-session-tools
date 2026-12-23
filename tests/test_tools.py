@@ -598,6 +598,23 @@ class GoalResume(Base):
         self.assertEqual(r.returncode, 2)
         self.assertNotIn("Traceback", r.stderr)
 
+    def test_no_goal_is_resumed_when_it_cannot_be_recorded(self):
+        self.fake.paused = {"sess-a", "sess-b"}
+        blocker = self.tmp / "not-a-dir"; blocker.write_text("x")
+        r = self.run_tool("opencode-goal-resume", "sess-a", "sess-b", env={"OPENCODE_TOOLS_STATE": str(blocker)})
+        self.assertEqual(self.fake.paused, {"sess-a", "sess-b"}, r.stdout)
+        self.assertEqual(r.returncode, 1, r.stderr); self.assertNotIn("Traceback", r.stderr)
+
+    @unittest.skipIf(os.geteuid() == 0, "root can write a read-only file")
+    def test_log_that_fails_halfway_does_not_stop_the_list(self):
+        self.fake.paused = {"sess-a", "sess-b"}
+        log = self.tmp / "state" / "resumed.log"
+        H = self.fake.server.RequestHandlerClass; post = H.do_POST
+        H.do_POST = lambda h: (log.chmod(0o444), post(h))
+        r = self.run_tool("opencode-goal-resume", "sess-a", "sess-b")
+        self.assertEqual(r.returncode, 1, r.stderr); self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("resumed: sess-a", r.stdout); self.assertIn("resumed: sess-b", r.stdout)
+
 
 class SessionCap(Base):
     def test_bad_environment_cap_is_a_usage_error(self):
