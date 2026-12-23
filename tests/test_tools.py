@@ -549,6 +549,11 @@ class Wake(Base):
                 r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-line", path, "x", "--timeout", "1")
                 self.assertEqual(r.returncode, want, r.stdout + r.stderr)
 
+    def test_invalid_session_id_is_reported_before_the_wait(self):
+        for extra in (("--after-file", self.tmp / "never", "--timeout", "1"), ("--dry-run",)):
+            r = self.run_tool("opencode-wake", "--session", "sess a", "--message", "hi", *extra)
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr); self.assertIn("invalid session id", r.stderr)
+
 
 class GoalResume(Base):
     def test_resumes_only_paused_goals(self):

@@ -124,6 +124,10 @@ def main(argv=None):
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
+    try:
+        session_path(a.session)   # before the wait, not hours later
+    except ServiceError as e:
+        ap.error("--session: %s" % e)
     for flag, value in (("--after-file", a.after_file), ("--after-line FILE", a.after_line and a.after_line[0]), ("--key", a.key)):
         if value == "":   # usually a shell variable that is not set
             ap.error("%s is empty" % flag)
