@@ -666,6 +666,11 @@ class SessionCap(Base):
         r = self.run_tool("session-cap", "--cap", "1", "--match", "revisi\u00f3n", "--json", env={"PYTHONUTF8": "1"})
         self.assertEqual((r.returncode, json.loads(r.stdout)["working"]), (1, 1))
 
+    def test_match_that_does_not_compile_is_a_usage_error(self):
+        for rx in ("a{4294967296}", "(" * 1000, "a{" + "9" * 4301 + "}"):
+            r = self.run_tool("session-cap", "--match", rx)
+            self.assertEqual(r.returncode, 2, r.stderr[-300:]); self.assertNotIn("Traceback", r.stderr)
+
 
 class QuotaWait(unittest.TestCase):
     @classmethod
