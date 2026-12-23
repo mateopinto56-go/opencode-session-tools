@@ -205,6 +205,12 @@ class Wake(Base):
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--dry-run")
         self.assertEqual(r.returncode, 0); self.assertIn("dry-run", r.stdout); self.assertEqual(self.posts(), [])
 
+    def test_dry_run_works_with_a_read_only_state_directory(self):
+        state = self.tmp / "state"; state.mkdir(); state.chmod(0o555)
+        self.addCleanup(state.chmod, 0o755)
+        r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--dry-run")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("dry-run", r.stdout)
+
     def test_daily_cap(self):
         for _ in range(2):
             self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--daily-cap", "2")

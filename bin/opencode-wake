@@ -141,8 +141,9 @@ def main(argv=None):
         log = state_dir() / "wake-log.jsonl"
         # held until main returns, so overlapping runs cannot both pass the guards before either is logged
         # ponytail: one lock for all sessions; use one per session if a slow service makes runs queue up
-        lock = open(state_dir() / "wake.lock", "w")
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not a.dry_run:   # it writes nothing, so it must also work with a read-only state directory
+            lock = open(state_dir() / "wake.lock", "w")
+            fcntl.flock(lock, fcntl.LOCK_EX)
     except OSError as e:
         return finish("error", 1, reason=str(e)[:200])
     now = dt.datetime.now()
