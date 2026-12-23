@@ -4,12 +4,14 @@ The service description is a JSON file {"url": "http://127.0.0.1:PORT", "passwor
 Default location: ~/.local/state/opencode/service.json (override with OPENCODE_SERVICE_JSON).
 The credential is sent only to that local service and is never printed or logged.
 """
-import base64, http.client, json, os, re, time, urllib.error, urllib.parse, urllib.request
+import base64, http.client, json, os, re, socket, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
 
 class ServiceError(Exception):
-    pass
+    def __init__(self, text, uncertain=False):
+        super().__init__(text)
+        self.uncertain = uncertain   # True: the service may have accepted the request, although no good reply came back
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -71,6 +73,8 @@ class Api:
             except urllib.error.HTTPError as e:
                 last = "HTTP %d" % e.code
                 e.close()
+                if method != "GET" and e.code in (502, 504):   # a gateway gave up waiting: the request may have gone through
+                    raise ServiceError(last, uncertain=True) from None
                 if e.code not in (429, 502, 503, 504):
                     raise ServiceError(last) from None
             except (OSError, http.client.HTTPException) as e:   # also a cut reply and, before Python 3.10, a slow one
@@ -78,9 +82,11 @@ class Api:
                 last = type(reason).__name__
                 # never repeat a POST that may already have been accepted
                 if method != "GET" and not isinstance(reason, ConnectionRefusedError):
-                    raise ServiceError(last) from None
+                    # urllib wraps in URLError what fails before the reply: only a cut or a timeout there leaves a doubt
+                    never_left = isinstance(e, urllib.error.URLError) and not isinstance(reason, (ConnectionError, socket.timeout))
+                    raise ServiceError(last, uncertain=not never_left) from None
             except ValueError:
-                raise ServiceError("response is not JSON") from None
+                raise ServiceError("response is not JSON", uncertain=method != "GET") from None
             if i + 1 < self.retries:
                 time.sleep(self.backoff * (2 ** i))
         raise ServiceError(last or "failed")

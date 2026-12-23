@@ -485,6 +485,44 @@ class Wake(Base):
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--key", "k1")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("could not be recorded", r.stderr)
 
+    def test_message_that_may_have_arrived_is_not_sent_again(self):
+        def not_json(h): h.send_response(200); h.end_headers(); h.wfile.write(b"<html>")
+        cases = {"no reply": lambda h: None, "502": lambda h: (h.send_response(502), h.end_headers()),
+                 "504": lambda h: (h.send_response(504), h.end_headers()), "not JSON": not_json}
+        for n, (name, reply) in enumerate(cases.items()):
+            with self.subTest(reply=name):
+                def do_POST(h):
+                    self.fake.requests.append(("POST", h.path, json.loads(h.rfile.read(int(h.headers["Content-Length"]))))); reply(h)
+                self.fake.server.RequestHandlerClass.do_POST = do_POST
+                wake = ("opencode-wake", "--session", "sess-%d" % n, "--message", "hi", "--key", "build-42")
+                before = len(self.posts())
+                r = self.run_tool(*wake)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("may have arrived", r.stderr)
+                r = self.run_tool(*wake)
+                self.assertEqual(r.returncode, 10, r.stdout + r.stderr); self.assertIn('"delivery": "unknown"', r.stdout)
+                self.assertEqual(len(self.posts()) - before, 1)
+                self.run_tool(*wake, "--key-hours", "0")
+                self.assertEqual(len(self.posts()) - before, 2, "--key-hours 0 must send it anyway")
+
+    def test_message_that_did_not_arrive_can_be_retried_with_the_same_key(self):
+        wake = ("opencode-wake", "--session", "sess-a", "--message", "hi", "--key", "build-42")
+        good = self.svc.read_text()
+        self.svc.write_text(json.dumps({"url": "http://127.0.0.1:1", "password": "x"}))
+        self.assertEqual(self.run_tool(*wake).returncode, 1)
+        self.svc.write_text(good)
+        H = self.fake.server.RequestHandlerClass; post = H.do_POST
+        H.do_POST = lambda h: (h.rfile.read(int(h.headers["Content-Length"])), h.send_response(400), h.end_headers())
+        self.assertEqual(self.run_tool(*wake).returncode, 1)
+        H.do_POST = post
+        self.assertEqual(self.run_tool(*wake).returncode, 0)
+
+    def test_request_that_never_left_is_not_uncertain(self):
+        for reason, uncertain in ((OSError(24, "Too many open files"), False), (ConnectionResetError(), True), (TimeoutError(), True)):
+            with self.subTest(reason=reason), mock.patch.object(ost_client._OPENER, "open", side_effect=ost_client.urllib.error.URLError(reason)):
+                with self.assertRaises(ost_client.ServiceError) as caught:
+                    ost_client.Api(self.svc).call("POST", "/api/session/sess-a/prompt", {})
+                self.assertEqual(caught.exception.uncertain, uncertain)
+
 
 class GoalResume(Base):
     def test_resumes_only_paused_goals(self):

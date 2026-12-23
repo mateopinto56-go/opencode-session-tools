@@ -36,7 +36,7 @@ Tell us what you run today and you get scope and timeline before any work starts
 
 ## Examples
 
-Tell a session when a long build ends, queued if it is busy. Once sent, the same key is skipped for 24 hours (`--key-hours`); if the reply is lost (exit 1), the key is not recorded and a retry may send it twice:
+Tell a session when a long build ends, queued if it is busy. The same key is sent at most once in 24 hours (`--key-hours`). If the reply is lost, the message may have arrived: the tool says so, exits with 1 and skips that key from then on; to send it again anyway, add `--key-hours 0`:
 
 ```sh
 opencode-wake --session session-example --message "build finished, check the result" --after-pid 12345 --key build-42
