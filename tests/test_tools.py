@@ -523,6 +523,17 @@ class Wake(Base):
                     ost_client.Api(self.svc).call("POST", "/api/session/sess-a/prompt", {})
                 self.assertEqual(caught.exception.uncertain, uncertain)
 
+    def test_after_pid_sees_a_process_that_its_parent_has_not_collected(self):
+        for command, timeout in ((["true"], 30), (["sleep", "1"], 2)):   # ended before the first look, and between two
+            p = subprocess.Popen(command)
+            try:
+                if command == ["true"]:
+                    time.sleep(0.5)
+                r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-pid", p.pid, "--timeout", timeout)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            finally:
+                p.wait()
+
 
 class GoalResume(Base):
     def test_resumes_only_paused_goals(self):

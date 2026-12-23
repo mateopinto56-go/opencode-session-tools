@@ -15,7 +15,7 @@ the same --key is not sent again (--key-hours 0 sends it anyway).
 Runs wait for each other from the guards to the send; --timeout covers only the wait for the event (0, the default, is no limit).
 Exit codes: 0 sent, queued or dry run; 10 skipped by a guard; 124 timed out waiting; 1 service error; 2 usage.
 """
-import argparse, datetime as dt, fcntl, json, os, re, sys, time
+import argparse, datetime as dt, fcntl, json, os, re, subprocess, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
 from ost_client import Api, ServiceError, session_path, state_dir  # noqa: E402
 
@@ -37,10 +37,19 @@ def history(path):
 MAX_TAIL = 1 << 20   # longest unfinished line kept between reads (1,048,576 characters)
 
 
+def is_zombie(pid):
+    """True for a process that ended but was not collected by its parent. False if ps cannot tell."""
+    try:
+        out = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return out.strip().startswith(b"Z")
+
+
 def wait_event(args, poll=0.5):
     """Block until the trigger fires. Returns the event text, or None on timeout."""
     deadline = time.time() + args.timeout if args.timeout else None
-    pos, carry = 0, ""
+    pos, carry, looks = 0, "", 0
     if args.after_line:
         try:
             pos = os.path.getsize(args.after_line[0])
@@ -54,6 +63,10 @@ def wait_event(args, poll=0.5):
                 return "process %d ended" % args.after_pid
             except PermissionError:
                 pass
+            # it starts a process, so not on every look
+            if (looks % 10 == 0 or (deadline and time.time() > deadline)) and is_zombie(args.after_pid):
+                return "process %d ended" % args.after_pid
+            looks += 1
         elif args.after_file:
             if os.path.exists(args.after_file):
                 return "file %s exists" % args.after_file
