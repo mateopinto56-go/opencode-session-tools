@@ -757,6 +757,12 @@ class QuotaWait(unittest.TestCase):
     def test_no_reset_data_is_none(self):
         self.assertIsNone(self.m.ready_at([{"windows": [{"exhausted": True}]}], 0))
 
+    def test_account_without_windows_has_no_data(self):
+        for account in ({"name": "a"}, {"name": "a", "windows": None}):
+            self.assertIsNone(self.m.ready_at([account], 0))
+            self.assertEqual(self.m.ready_at([account, {"windows": [{"exhausted": True, "resetAt": 9000}]}], 0), 9.0)
+        self.assertEqual(self.m.ready_at([{"windows": []}], 0), 0.0)
+
     def test_parse_until(self):
         self.assertEqual(self.m.parse_until("+90", 0), 90.0)
         self.assertEqual(self.m.parse_until("150", 100), 50.0)
