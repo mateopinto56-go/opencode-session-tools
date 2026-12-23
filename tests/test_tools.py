@@ -303,12 +303,16 @@ class Wake(Base):
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-pid", "99999", "--after-file", self.tmp / "x")
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertEqual(self.posts(), [])
-    def _wait_with_writes(self, log, rx, pieces, timeout=None, **const):
-        # deterministic: each poll's sleep appends the next piece, so every piece lands in its own read
-        import importlib.machinery, importlib.util, types
-        from unittest import mock
+    def _module(self):
+        import importlib.machinery, importlib.util
         spec = importlib.util.spec_from_loader("ow", importlib.machinery.SourceFileLoader("ow", str(BIN / "opencode-wake")))
         ow = importlib.util.module_from_spec(spec); spec.loader.exec_module(ow)
+        return ow
+    def _wait_with_writes(self, log, rx, pieces, timeout=None, **const):
+        # deterministic: each poll's sleep appends the next piece, so every piece lands in its own read
+        import types
+        from unittest import mock
+        ow = self._module()
         pieces = list(pieces)
         def sleep(_):
             if not pieces: raise TimeoutError("no match")
@@ -553,6 +557,12 @@ class Wake(Base):
         for extra in (("--after-file", self.tmp / "never", "--timeout", "1"), ("--dry-run",)):
             r = self.run_tool("opencode-wake", "--session", "sess a", "--message", "hi", *extra)
             self.assertEqual(r.returncode, 2, r.stdout + r.stderr); self.assertIn("invalid session id", r.stderr)
+
+    def test_process_state_that_means_ended(self):
+        ow = self._module()
+        for state, ended in ((b"Z\n", True), (b"Z+\n", True), (b"Zs\n", True), (b"Zl\n", False), (b"Zsl+\n", False), (b"S\n", False), (b"", False)):
+            with self.subTest(state=state), mock.patch.object(ow.subprocess, "run", return_value=mock.Mock(stdout=state)):
+                self.assertEqual(ow.is_zombie(1), ended)
 
 
 class GoalResume(Base):

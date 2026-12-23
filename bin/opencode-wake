@@ -38,12 +38,13 @@ MAX_TAIL = 1 << 20   # longest unfinished line kept between reads (1,048,576 cha
 
 
 def is_zombie(pid):
-    """True for a process that ended but was not collected by its parent. False if ps cannot tell."""
+    """True for a process that ended but was not collected by its parent. False if ps cannot tell.
+    Zl (Linux) is not one: only its main thread has ended, and others are still running."""
     try:
         out = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5).stdout
     except (OSError, subprocess.SubprocessError):
         return False
-    return out.strip().startswith(b"Z")
+    return out.strip().startswith(b"Z") and b"l" not in out
 
 
 def wait_event(args, poll=0.5):
