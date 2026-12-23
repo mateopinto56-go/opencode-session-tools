@@ -101,7 +101,10 @@ class Api:
         return data
 
     def active_sessions(self):
-        return self._data("/api/session/active", (dict, list))
+        active = self._data("/api/session/active", (dict, list))
+        if not all(isinstance(sid, str) for sid in active):
+            raise ServiceError("unexpected reply from the service: the active sessions are not a list of ids")
+        return active
 
     def session(self, sid):
         """The record of a session, or None if it has just ended: not found, and no longer active."""

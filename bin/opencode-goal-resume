@@ -53,7 +53,7 @@ def main(argv=None):
                 print("would ask the goal status, and resume it if paused: %s" % sid)
                 continue
             reply = api.call("POST", path, {"name": "goal", "text": ""})
-            if not reply:
+            if not (reply.get("data", reply) if isinstance(reply, dict) else reply):
                 raise ServiceError("no goal status in the reply: this OpenCode version may not return it")
             if not is_paused(reply):
                 print('skip (reply does not say "goal paused"): %s' % sid)

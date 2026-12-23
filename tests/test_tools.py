@@ -187,7 +187,7 @@ class Client(Base):
         setattr(self.fake.server.RequestHandlerClass, method, reply)
 
     def test_reply_without_session_data_is_a_service_error(self):
-        for reply in ({"sess-a": {"type": "busy"}}, {"error": "boom"}, [], {"data": None}):
+        for reply in ({"sess-a": {"type": "busy"}}, {"error": "boom"}, [], {"data": None}, {"data": [{"id": "sess-a"}]}):
             with self.subTest(reply=reply):
                 self.answer(lambda h: h._send(reply))
                 r = self.run_tool("session-cap", "--cap", "1")
@@ -652,6 +652,13 @@ class GoalResume(Base):
                 r = self.run_tool("opencode-goal-resume", "sess-p")
                 H.do_POST = post
                 self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("resumed: sess-p", r.stdout)
+
+    def test_status_with_empty_data_is_an_error_not_a_skip(self):
+        for reply in ({"data": None}, {"data": ""}, {"data": {}}):
+            with self.subTest(reply=reply):
+                self.fake.server.RequestHandlerClass.do_POST = lambda h: (h.rfile.read(int(h.headers["Content-Length"])), h._send(reply))
+                r = self.run_tool("opencode-goal-resume", "sess-p")
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("no goal status", r.stderr)
 
 
 class SessionCap(Base):
