@@ -541,6 +541,14 @@ class Wake(Base):
             got = self._wait_with_writes(log, "^compilaci\u00f3n fallida$", [b"compilaci\xc3", b"\xb3n fallida\r", b"\n"])
         self.assertEqual(got, "compilaci\u00f3n fallida")
 
+    def test_after_line_with_a_file_that_cannot_be_read_is_a_usage_error(self):
+        secret = self.tmp / "app.log"; secret.write_text("x\n"); secret.chmod(0)
+        cases = [(self.tmp, 2), (self.tmp / "later.log", 124)] + ([(secret, 2)] if os.geteuid() else [])   # root can read everything
+        for path, want in cases:
+            with self.subTest(path=path.name):
+                r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-line", path, "x", "--timeout", "1")
+                self.assertEqual(r.returncode, want, r.stdout + r.stderr)
+
 
 class GoalResume(Base):
     def test_resumes_only_paused_goals(self):

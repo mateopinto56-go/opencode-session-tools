@@ -147,6 +147,9 @@ def main(argv=None):
             re.compile(a.after_line[1])
         except (re.error, OverflowError, RecursionError, ValueError) as e:   # the ways compiling a bad pattern fails
             ap.error("invalid --after-line regex: %s" % e)
+        path = a.after_line[0]   # one that does not exist yet is fine: it may appear later
+        if os.path.isdir(path) or (os.path.exists(path) and not os.access(path, os.R_OK)):
+            ap.error("--after-line needs a file that can be read: %s" % path)
 
     def finish(result, code, **extra):
         if a.json:
