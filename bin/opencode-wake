@@ -147,10 +147,18 @@ def main(argv=None):
         if not a.dry_run:   # it writes nothing, so it must also work with a read-only state directory
             lock = open(state_dir() / "wake.lock", "w")
             fcntl.flock(lock, fcntl.LOCK_EX)
+            open(log, "a").close()   # fail before sending: no guard would know about the message
     except OSError as e:
         return finish("error", 1, reason=str(e)[:200])
     now = dt.datetime.now()
     hist = [r for r in history(log) if r.get("session") == a.session and r.get("result") in ("sent", "queued")]
+
+    def record(result):
+        try:
+            with open(log, "a") as fh:
+                fh.write(json.dumps({"ts": now.isoformat(), "session": a.session, "result": result, "key": a.key}) + "\n")
+        except OSError as e:
+            print("opencode-wake: this message could not be recorded (%s): the guards will not count it" % e, file=sys.stderr)
 
     def recent(minutes):
         since = now - dt.timedelta(minutes=minutes)   # outside the try: a bad window must not discard every record
@@ -188,8 +196,7 @@ def main(argv=None):
     except (ServiceError, OSError, KeyError, ValueError) as e:
         return finish("error", 1, reason=str(e)[:200])
     result = "queued" if busy else "sent"
-    with open(log, "a") as fh:
-        fh.write(json.dumps({"ts": now.isoformat(), "session": a.session, "result": result, "key": a.key}) + "\n")
+    record(result)
     return finish(result, 0)
 
 

@@ -469,6 +469,22 @@ class Wake(Base):
                 self.assertEqual(r.returncode, 2, r.stdout + r.stderr); self.assertIn("is empty", r.stderr)
         self.assertEqual(self.posts(), [])
 
+    @unittest.skipIf(os.geteuid() == 0, "root can write a read-only file")
+    def test_nothing_is_sent_when_it_cannot_be_recorded(self):
+        log = self.tmp / "state" / "wake-log.jsonl"; log.parent.mkdir(); log.write_text(""); log.chmod(0o444)
+        for _ in range(2):
+            r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--key", "k1")
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertNotIn("Traceback", r.stderr)
+        self.assertEqual(self.posts(), [])
+
+    @unittest.skipIf(os.geteuid() == 0, "root can write a read-only file")
+    def test_message_sent_but_not_recorded_is_said(self):
+        log = self.tmp / "state" / "wake-log.jsonl"
+        H = self.fake.server.RequestHandlerClass; post = H.do_POST
+        H.do_POST = lambda h: (log.chmod(0o444), post(h))
+        r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--key", "k1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("could not be recorded", r.stderr)
+
 
 class GoalResume(Base):
     def test_resumes_only_paused_goals(self):
