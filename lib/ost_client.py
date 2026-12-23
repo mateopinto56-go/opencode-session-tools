@@ -84,7 +84,7 @@ class Api:
                 # never repeat a POST that may already have been accepted
                 if method != "GET" and not isinstance(reason, ConnectionRefusedError):
                     # urllib wraps in URLError what fails before the reply: only a cut or a timeout there leaves a doubt
-                    never_left = isinstance(e, urllib.error.URLError) and not isinstance(reason, (ConnectionError, socket.timeout))
+                    never_left = isinstance(e, urllib.error.URLError) and not isinstance(reason, (ConnectionError, TimeoutError, socket.timeout))
                     raise ServiceError(last, uncertain=not never_left) from None
             except ValueError:
                 raise ServiceError("response is not JSON", uncertain=method != "GET") from None
