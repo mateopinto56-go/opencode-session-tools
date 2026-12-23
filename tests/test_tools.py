@@ -484,7 +484,7 @@ class Wake(Base):
 
     @unittest.skipIf(os.geteuid() == 0, "root can write a read-only file")
     def test_message_sent_but_not_recorded_is_said(self):
-        log = self.tmp / "state" / "wake-log.jsonl"
+        log = self.tmp / "state" / "wake-log.jsonl"; log.parent.mkdir(); log.write_text("")
         H = self.fake.server.RequestHandlerClass; post = H.do_POST
         H.do_POST = lambda h: (log.chmod(0o444), post(h))
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--key", "k1")
@@ -631,7 +631,7 @@ class GoalResume(Base):
     @unittest.skipIf(os.geteuid() == 0, "root can write a read-only file")
     def test_log_that_fails_halfway_does_not_stop_the_list(self):
         self.fake.paused = {"sess-a", "sess-b"}
-        log = self.tmp / "state" / "resumed.log"
+        log = self.tmp / "state" / "resumed.log"; log.parent.mkdir(); log.write_text("")
         H = self.fake.server.RequestHandlerClass; post = H.do_POST
         H.do_POST = lambda h: (log.chmod(0o444), post(h))
         r = self.run_tool("opencode-goal-resume", "sess-a", "sess-b")
