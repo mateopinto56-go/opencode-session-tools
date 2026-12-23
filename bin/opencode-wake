@@ -219,7 +219,7 @@ def main(argv=None):
             body["delivery"] = "queue"
         if a.dry_run:
             return finish("dry-run", 0, busy=busy)
-        api.call("POST", session_path(a.session, "/prompt"), body)
+        api.call("POST", session_path(a.session, "/prompt"), body, once=True)
     except (ServiceError, OSError, KeyError, ValueError) as e:
         if getattr(e, "uncertain", False):
             record("unknown")

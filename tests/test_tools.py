@@ -638,6 +638,21 @@ class GoalResume(Base):
         self.assertEqual(r.returncode, 1, r.stderr); self.assertNotIn("Traceback", r.stderr)
         self.assertIn("resumed: sess-a", r.stdout); self.assertIn("resumed: sess-b", r.stdout)
 
+    def test_passing_gateway_error_is_retried(self):
+        for code in (502, 504):
+            with self.subTest(code=code):
+                self.fake.paused = {"sess-p"}
+                H = self.fake.server.RequestHandlerClass; post = H.do_POST; left = [1]
+
+                def do_POST(h):
+                    if not left:
+                        return post(h)
+                    left.pop(); h.rfile.read(int(h.headers["Content-Length"])); h.send_response(code); h.end_headers()
+                H.do_POST = do_POST
+                r = self.run_tool("opencode-goal-resume", "sess-p")
+                H.do_POST = post
+                self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("resumed: sess-p", r.stdout)
+
 
 class SessionCap(Base):
     def test_bad_environment_cap_is_a_usage_error(self):

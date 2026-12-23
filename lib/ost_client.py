@@ -61,7 +61,8 @@ class Api:
     def __repr__(self):
         return "Api(<local>)"
 
-    def call(self, method, route, body=None, timeout=15):
+    def call(self, method, route, body=None, timeout=15, once=False):
+        """once=True: do not repeat it after a 502 or a 504 either, because a second copy would do harm."""
         data = json.dumps(body).encode() if body is not None else None
         last = None
         for i in range(self.retries):
@@ -73,7 +74,7 @@ class Api:
             except urllib.error.HTTPError as e:
                 last = "HTTP %d" % e.code
                 e.close()
-                if method != "GET" and e.code in (502, 504):   # a gateway gave up waiting: the request may have gone through
+                if once and e.code in (502, 504):   # a gateway gave up waiting: the request may have gone through
                     raise ServiceError(last, uncertain=True) from None
                 if e.code not in (429, 502, 503, 504):
                     raise ServiceError(last) from None
