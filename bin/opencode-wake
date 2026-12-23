@@ -106,6 +106,9 @@ def main(argv=None):
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
+    for flag, value in (("--after-file", a.after_file), ("--after-line FILE", a.after_line and a.after_line[0]), ("--key", a.key)):
+        if value == "":   # usually a shell variable that is not set
+            ap.error("%s is empty" % flag)
     if a.after_pid is not None and not 0 < a.after_pid < 2**31:   # os.kill fails with a traceback above this
         ap.error("--after-pid must be a positive process id, 2147483647 at most")
     if not a.timeout >= 0:   # also true for nan, which would never time out

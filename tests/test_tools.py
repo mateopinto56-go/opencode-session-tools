@@ -462,6 +462,13 @@ class Wake(Base):
             writer.join()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    def test_empty_trigger_or_key_is_a_usage_error(self):
+        for args in (("--after-file", ""), ("--after-line", "", "x"), ("--key", "")):
+            with self.subTest(args=args):
+                r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "build finished", "--timeout", "1", *args)
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr); self.assertIn("is empty", r.stderr)
+        self.assertEqual(self.posts(), [])
+
 
 class GoalResume(Base):
     def test_resumes_only_paused_goals(self):
