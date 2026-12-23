@@ -15,7 +15,7 @@ the same --key is not sent again (--key-hours 0 sends it anyway).
 Runs wait for each other from the guards to the send; --timeout covers only the wait for the event (0, the default, is no limit).
 Exit codes: 0 sent, queued or dry run; 10 skipped by a guard; 124 timed out waiting; 1 service error; 2 usage.
 """
-import argparse, datetime as dt, fcntl, json, os, re, subprocess, sys, time
+import argparse, codecs, datetime as dt, fcntl, io, json, locale, os, re, subprocess, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
 from ost_client import Api, ServiceError, session_path, state_dir  # noqa: E402
 
@@ -50,6 +50,8 @@ def wait_event(args, poll=0.5):
     """Block until the trigger fires. Returns the event text, or None on timeout."""
     deadline = time.time() + args.timeout if args.timeout else None
     pos, carry, looks = 0, "", 0
+    # like open(f, "r", errors="replace"), but it keeps for the next read a character, or a \r\n, that is not complete yet
+    decoder = io.IncrementalNewlineDecoder(codecs.getincrementaldecoder(locale.getpreferredencoding(False))("replace"), True)
     if args.after_line:
         try:
             pos = os.path.getsize(args.after_line[0])
@@ -76,9 +78,10 @@ def wait_event(args, poll=0.5):
             try:
                 if os.path.getsize(f) < pos:   # truncated or rewritten: start over
                     pos, carry = 0, ""
-                with open(f, "r", errors="replace") as fh:
+                    decoder.reset()
+                with open(f, "rb") as fh:
                     fh.seek(pos)
-                    chunk = fh.read()
+                    chunk = decoder.decode(fh.read())
                     pos = fh.tell()
                 if chunk:
                     # a writer may flush half a line: keep the unfinished tail and join it with the next read.

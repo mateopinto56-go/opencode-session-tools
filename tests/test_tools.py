@@ -312,7 +312,8 @@ class Wake(Base):
         pieces = list(pieces)
         def sleep(_):
             if not pieces: raise TimeoutError("no match")
-            with open(log, "a") as fh: fh.write(pieces.pop(0))
+            piece = pieces.pop(0)
+            with open(log, "ab") as fh: fh.write(piece if isinstance(piece, bytes) else piece.encode())
         args = types.SimpleNamespace(after_pid=None, after_file=None, after_line=(str(log), rx), timeout=timeout)
         for k, v in const.items(): setattr(ow, k, v)
         search = ow.re.search
@@ -533,6 +534,12 @@ class Wake(Base):
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             finally:
                 p.wait()
+
+    def test_after_line_reads_whole_a_character_written_in_two_pieces(self):
+        log = self.tmp / "app.log"; log.write_text("old\n")
+        with mock.patch("locale.getpreferredencoding", return_value="UTF-8"):
+            got = self._wait_with_writes(log, "^compilaci\u00f3n fallida$", [b"compilaci\xc3", b"\xb3n fallida\r", b"\n"])
+        self.assertEqual(got, "compilaci\u00f3n fallida")
 
 
 class GoalResume(Base):
