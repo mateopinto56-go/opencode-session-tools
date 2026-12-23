@@ -103,4 +103,10 @@ class Api:
         return self._data("/api/session/active", (dict, list))
 
     def session(self, sid):
-        return self._data(session_path(sid), dict)
+        """The record of a session, or None if it has just ended: not found, and no longer active."""
+        try:
+            return self._data(session_path(sid), dict)
+        except ServiceError as e:
+            if str(e) == "HTTP 404" and sid not in self.active_sessions():
+                return None
+            raise

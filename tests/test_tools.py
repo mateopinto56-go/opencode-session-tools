@@ -671,6 +671,24 @@ class SessionCap(Base):
             r = self.run_tool("session-cap", "--match", rx)
             self.assertEqual(r.returncode, 2, r.stderr[-300:]); self.assertNotIn("Traceback", r.stderr)
 
+    def test_match_leaves_out_a_session_that_ends_during_the_count(self):
+        H = self.fake.server.RequestHandlerClass; get = H.do_GET
+        for ended, want in ((True, 0), (False, 3)):
+            with self.subTest(ended=ended):
+                self.fake.active = {"a": {}, "b": {}}
+
+                def do_GET(h):
+                    if h.path != "/api/session/b":
+                        return get(h)
+                    if ended:
+                        self.fake.active.pop("b", None)
+                    h.send_response(404); h.end_headers()
+                H.do_GET = do_GET
+                r = self.run_tool("session-cap", "--cap", "5", "--match", ".", "--json")
+                self.assertEqual(r.returncode, want, r.stdout + r.stderr)
+                if ended:
+                    self.assertEqual(json.loads(r.stdout)["working"], 1)
+
 
 class QuotaWait(unittest.TestCase):
     @classmethod
