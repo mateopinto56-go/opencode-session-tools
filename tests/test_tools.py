@@ -660,6 +660,12 @@ class SessionCap(Base):
         self.assertEqual(r.returncode, 124, r.stdout + r.stderr)
         self.assertEqual(len(self.fake.requests), 2, "one look at the start and one at the end")
 
+    def test_match_sees_accents_as_written(self):
+        self.fake.active = {"a": {}, "b": {}}
+        self.fake.sessions = {"a": {"title": "Revisi\u00f3n"}, "b": {"title": "otra"}}
+        r = self.run_tool("session-cap", "--cap", "1", "--match", "revisi\u00f3n", "--json", env={"PYTHONUTF8": "1"})
+        self.assertEqual((r.returncode, json.loads(r.stdout)["working"]), (1, 1))
+
 
 class QuotaWait(unittest.TestCase):
     @classmethod

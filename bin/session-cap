@@ -21,7 +21,7 @@ def count(api, match=None):
     if not match:
         return len(active)
     rx = re.compile(match, re.I)
-    return sum(1 for sid in active if rx.search(json.dumps(api.session(sid))))
+    return sum(1 for sid in active if rx.search(json.dumps(api.session(sid), ensure_ascii=False)))
 
 
 def main(argv=None):
