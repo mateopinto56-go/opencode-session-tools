@@ -4,7 +4,7 @@ The service description is a JSON file {"url": "http://127.0.0.1:PORT", "passwor
 Default location: ~/.local/state/opencode/service.json (override with OPENCODE_SERVICE_JSON).
 The credential is sent only to that local service and is never printed or logged.
 """
-import base64, json, os, re, time, urllib.error, urllib.parse, urllib.request
+import base64, http.client, json, os, re, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
 
@@ -73,7 +73,7 @@ class Api:
                 e.close()
                 if e.code not in (429, 502, 503, 504):
                     raise ServiceError(last) from None
-            except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
+            except (OSError, http.client.HTTPException) as e:   # also a cut reply and, before Python 3.10, a slow one
                 reason = getattr(e, "reason", e)
                 last = type(reason).__name__
                 # never repeat a POST that may already have been accepted

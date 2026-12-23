@@ -203,6 +203,20 @@ class Client(Base):
         r = self.run_tool("session-cap", "--cap", "1", "--match", "big")
         self.assertEqual(r.returncode, 3, r.stdout + r.stderr); self.assertNotIn("Traceback", r.stderr)
 
+    def test_reply_cut_short_or_too_slow_is_a_service_error(self):
+        def cut(h):
+            h.rfile.read(int(h.headers.get("Content-Length", 0)))
+            h.send_response(200); h.send_header("Content-Length", "500"); h.end_headers(); h.wfile.write(b'{"data"')
+        self.answer(cut); self.answer(cut, "do_POST")
+        r = self.run_tool("session-cap", "--cap", "5")
+        self.assertEqual(r.returncode, 3, r.stderr[-300:])   # 1 means that the cap is reached
+        r = self.run_tool("opencode-goal-resume", "sess-a", "sess-b")
+        self.assertEqual(r.returncode, 1); self.assertNotIn("Traceback", r.stderr)
+        self.assertIn("error: sess-a", r.stderr); self.assertIn("error: sess-b", r.stderr)
+        self.answer(lambda h: time.sleep(1))
+        with self.assertRaises(ost_client.ServiceError):
+            ost_client.Api(self.svc, retries=1).call("GET", "/api/session/active", timeout=0.2)
+
 
 class Wake(Base):
     def test_sends_message_to_idle_session(self):
