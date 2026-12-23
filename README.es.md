@@ -36,7 +36,7 @@ Cuéntanos qué usas hoy y te respondemos con alcance y plazo antes de empezar: 
 
 ## Ejemplos
 
-Avisar a una sesión cuando termina una compilación larga, en cola si está ocupada. La misma clave se envía como mucho una vez en 24 horas (`--key-hours`). Si se pierde la respuesta, el mensaje puede haber llegado: la herramienta lo dice, sale con 1 y desde entonces omite esa clave; para enviarlo otra vez de todos modos, añade `--key-hours 0`:
+Avisar a una sesión cuando termina una compilación larga, en cola si está ocupada. La misma clave se envía como mucho una vez en 24 horas (`--key-hours`). Si se pierde la respuesta, el mensaje puede haber llegado: la herramienta lo dice, sale con 1 y da la clave por enviada; para enviarlo otra vez de todos modos, añade `--key-hours 0`:
 
 ```sh
 opencode-wake --session session-example --message "build finished, check the result" --after-pid 12345 --key build-42

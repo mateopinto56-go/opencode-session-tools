@@ -8,6 +8,7 @@ The tool calls no model itself, but the message starts the agent, which uses you
       [--key KEY] [--key-hours 24] [--dry-run] [--json]
 
 --after-line looks at complete lines. The last one also counts without a newline once the file stops growing, or when --timeout ends.
+A line of more than 1,048,576 characters may be dropped without being searched.
 Guards, in order: debounce (only with --origin ID, the session that caused the event: if it is the same as
 --session, it is not woken again within --debounce-min of its last message), daily cap per session, idempotency key, then busy check (queue the message or skip).
 If the reply to the send is lost, the message may have arrived: a notice says so, the exit code is 1 and the guards count it, so
@@ -224,7 +225,7 @@ def main(argv=None):
         if getattr(e, "uncertain", False):
             record("unknown")
             print("opencode-wake: the message may have arrived, so it counts for the guards%s" % (
-                " and this --key is skipped from now on; to send it again anyway, add --key-hours 0" if a.key else ""), file=sys.stderr)
+                " and this --key as if it was sent; to send it again anyway, add --key-hours 0" if a.key else ""), file=sys.stderr)
             return finish("error", 1, reason=str(e)[:200], delivery="unknown")
         return finish("error", 1, reason=str(e)[:200])
     result = "queued" if busy else "sent"
