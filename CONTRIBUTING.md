@@ -4,7 +4,7 @@ Thanks for your interest in improving opencode-session-tools. Small, focused cha
 
 ## Requirements
 
-- Python 3.10 or newer (CI uses 3.12)
+- Python 3.8 or newer (CI uses 3.8 and 3.12)
 - Bash
 
 ## Setup

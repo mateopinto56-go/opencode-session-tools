@@ -1,30 +1,53 @@
 #!/usr/bin/env python3
-"""quota-wait: sleep exactly until quota is back, without polling and without a model.
+"""quota-wait: sleep once until the expected quota reset, without polling and without a model.
 
   quota-wait --accounts FILE.json [--margin 120] [--no-data 1800] [--max-wait 21600] [--dry-run] [--json] [-- COMMAND ...]
   quota-wait --until ISO_TIME|EPOCH_SECONDS|+SECONDS [same options]
 
 FILE.json: [{"name": "a", "windows": [{"resetAt": 1767225600000, "exhausted": true}, ...]}, ...]
 (resetAt in milliseconds since the epoch). An account is usable now if none of its windows is
-exhausted. Otherwise it is ready when its LATEST exhausted window resets. The target is the account
+exhausted; one without "windows" has no data. Otherwise it is ready when its LATEST exhausted window resets. The target is the account
 that becomes ready first; if no account has reset data, --no-data seconds are used. The wait is capped
-by --max-wait and --margin is added. With COMMAND, it is retried ONCE after the wait.
-Exit codes: no command: 0 after the wait; with command: its exit code; 2 usage. Names are never printed.
+by --max-wait and --margin is added; if the reset is later than the cap plus the margin, quota is not back yet when
+the wait ends. --margin can be negative, to start a little before the reset (or the cap); if it is
+longer than the wait, there is no wait.
+With COMMAND, it is run ONCE after the wait (right away if an account is usable now).
+Exit codes: no command: 0 after the wait; with command: its exit code (128+N if signal N ended it, or if
+quota-wait got signal N and passed it on), or 127 if it cannot be started (one that is not found is reported before the
+wait); 2 usage. Names are never printed.
+While the command runs, SIGTERM, SIGHUP and SIGINT sent to quota-wait are passed on to it and to the processes it started
+(found with ps; without ps, only to the command), and quota-wait ends when the command does. With nohup, SIGHUP stays
+ignored. If the signal goes to the whole process group, as with `timeout` or systemd, the
+command receives it twice.
+Ctrl-C reaches the command as if you had run it directly, with all the time it needs to clean up. For that reason
+quota-wait does not pass SIGINT on in the foreground of a terminal: to stop it from another terminal, use SIGTERM.
 """
-import argparse, datetime as dt, json, subprocess, sys, time
+import argparse, datetime as dt, json, math, os, re, shutil, signal, subprocess, sys, time
+
+MAX_SLEEP = 1e9   # seconds, about 31 years; time.sleep fails with a traceback a little above this
+
+
+def is_number(value):
+    """True for a finite JSON number: not NaN, Infinity, true, or an integer too large for a float."""
+    try:
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def ready_at(accounts, now_ms):
     """Seconds to wait until the first account is usable (0 if one already is, None if no data at all)."""
     best = None
     for acc in accounts:
-        windows = acc.get("windows") or []
+        if acc.get("windows") is None:
+            continue  # nothing is known about this account
+        windows = acc["windows"] or []
         exhausted = [w for w in windows if w.get("exhausted")]
         if not exhausted:
             return 0.0
-        resets = [w["resetAt"] for w in exhausted if isinstance(w.get("resetAt"), (int, float))]
+        resets = [w["resetAt"] for w in exhausted if is_number(w.get("resetAt"))]
         if len(resets) < len(exhausted):
-            continue  # an exhausted window without reset time: this account has no usable estimate
+            continue  # an exhausted window without a valid reset time: this account has no usable estimate
         wait = max(0.0, (max(resets) - now_ms) / 1000.0)
         best = wait if best is None else min(best, wait)
     return best
@@ -32,11 +55,78 @@ def ready_at(accounts, now_ms):
 
 def parse_until(text, now):
     if text.startswith("+"):
-        return float(text[1:])
+        seconds = float(text[1:])
+        if not seconds >= 0:
+            raise ValueError("+SECONDS must be zero or positive")
+        return seconds
     try:
-        return max(0.0, float(text) - now)
+        epoch = float(text)
+        if math.isnan(epoch):   # max(0.0, nan) is 0: the command would run without waiting
+            raise ValueError("not a number")
+        return max(0.0, epoch - now)
     except ValueError:
-        return max(0.0, dt.datetime.fromisoformat(text).timestamp() - now)
+        return max(0.0, dt.datetime.fromisoformat(re.sub(r"Z$", "+00:00", text)).timestamp() - now)
+
+
+def terminal_reaches(pid):
+    """True if this program and pid share the foreground of a terminal: Ctrl-C has already reached both."""
+    try:
+        with open("/dev/tty") as tty:
+            return os.tcgetpgrp(tty.fileno()) == os.getpgrp() == os.getpgid(pid)
+    except ProcessLookupError:   # macOS: Ctrl-C has already ended it
+        return True
+    except OSError:
+        return False
+
+
+def descendants(pid):
+    """The processes started by pid, and by those, parents first. Empty if ps is not available."""
+    try:
+        rows = subprocess.run(["ps", "-axo", "pid=,ppid="], capture_output=True, text=True).stdout.splitlines()
+    except OSError:
+        return []
+    children = {}
+    for child, parent in (map(int, row.split()) for row in rows):
+        children.setdefault(parent, []).append(child)
+    found = [pid]
+    for parent in found:   # it grows while it is read
+        found += children.get(parent, [])
+    return found[1:]
+
+
+def run(cmd):
+    """Run cmd and return its exit code. It stays in our process group: in its own it could not read from the terminal."""
+    if os.name != "posix":   # Windows has no SIGHUP and no process groups like these
+        return subprocess.run(cmd).returncode
+    child, passed = None, []
+
+    def send(signum):
+        for pid in [child.pid] + descendants(child.pid):
+            try:
+                os.kill(pid, signum)
+            except OSError:   # already gone, or not ours
+                pass
+
+    def pass_on(signum, _frame):
+        if child and signum == signal.SIGINT and terminal_reaches(child.pid):
+            return
+        passed.append(signum)
+        if child:
+            send(signum)
+
+    for signum in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        if signal.getsignal(signum) != signal.SIG_IGN:   # nohup
+            signal.signal(signum, pass_on)
+    child = subprocess.Popen(cmd)
+    if passed:   # it came while the command was starting, which may have missed even a Ctrl-C
+        send(passed[0])
+    code = child.wait()
+    if passed:
+        return 128 + passed[0]
+    if code == -signal.SIGINT:   # end the same way, so that Ctrl-C also stops a shell script that called us
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
+        os.kill(os.getpid(), signal.SIGINT)
+    return code if code >= 0 else 128 - code
 
 
 def main(argv=None):
@@ -52,26 +142,51 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if bool(a.accounts) == bool(a.until):
         ap.error("give exactly one of --accounts or --until")
+    for flag, seconds in (("--max-wait", a.max_wait), ("--no-data", a.no_data)):
+        if not seconds >= 0:   # also true for nan
+            ap.error("%s must be a number of seconds, zero or more" % flag)
+    if not math.isfinite(a.margin):
+        ap.error("--margin must be a finite number of seconds")
     cmd = a.command[1:] if a.command[:1] == ["--"] else a.command
     now = time.time()
     if a.accounts:
-        with open(a.accounts) as fh:
-            wait = ready_at(json.load(fh), now * 1000)
+        try:
+            with open(a.accounts) as fh:
+                accounts = json.load(fh)
+        except (OSError, ValueError) as e:
+            ap.error("cannot read --accounts: %s" % e)
+        if not (isinstance(accounts, list) and all(isinstance(x, dict) and isinstance(x.get("windows") or [], list)
+                                                   and all(isinstance(w, dict) for w in x.get("windows") or []) for x in accounts)):
+            ap.error("--accounts must hold a list of objects, each with a list of window objects")
+        wait = ready_at(accounts, now * 1000)
         if wait is None:
             wait, source = a.no_data, "no-data"
         else:
             source = "reset-time" if wait > 0 else "available"
     else:
-        wait, source = parse_until(a.until, now), "until"
+        try:
+            wait, source = parse_until(a.until, now), "until"
+        except ValueError:
+            ap.error("invalid --until %r: use ISO_TIME, EPOCH_SECONDS or +SECONDS (zero or positive)" % a.until)
     if wait > 0:
-        wait = min(wait, a.max_wait) + a.margin
+        wait = max(0.0, min(wait, a.max_wait) + a.margin)   # a negative margin longer than the wait: start now
+        if wait > MAX_SLEEP:
+            ap.error("the wait is too long (over %d seconds): lower --max-wait or --margin" % MAX_SLEEP)
     info = {"wait_seconds": round(wait), "source": source, "dry_run": a.dry_run}
-    print(json.dumps(info) if a.json else "wait %ds (%s)%s" % (wait, source, " [dry run]" if a.dry_run else ""))
+    print(json.dumps(info) if a.json else "wait %ds (%s)%s" % (wait, source, " [dry run]" if a.dry_run else ""),
+          flush=True)  # a file or a pipe would get this line only after the wait
     if a.dry_run:
         return 0
+    if cmd and not shutil.which(cmd[0]):   # better now than after hours of waiting
+        print("quota-wait: command not found or not executable: %s" % cmd[0], file=sys.stderr)
+        return 127
     if wait > 0:
         time.sleep(wait)
-    return subprocess.run(cmd).returncode if cmd else 0
+    try:
+        return run(cmd) if cmd else 0
+    except OSError as e:
+        print("quota-wait: cannot start %s: %s" % (cmd[0], e), file=sys.stderr)
+        return 127
 
 
 if __name__ == "__main__":

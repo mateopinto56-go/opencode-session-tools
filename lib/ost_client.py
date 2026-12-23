@@ -2,14 +2,16 @@
 
 The service description is a JSON file {"url": "http://127.0.0.1:PORT", "password": "..."}.
 Default location: ~/.local/state/opencode/service.json (override with OPENCODE_SERVICE_JSON).
-The credential stays inside the client object and is never printed or logged.
+The credential is sent only to that local service and is never printed or logged.
 """
-import base64, json, os, re, time, urllib.error, urllib.parse, urllib.request
+import base64, http.client, json, os, re, socket, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
 
 class ServiceError(Exception):
-    pass
+    def __init__(self, text, uncertain=False):
+        super().__init__(text)
+        self.uncertain = uncertain   # True: the service may have accepted the request, although no good reply came back
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -59,7 +61,8 @@ class Api:
     def __repr__(self):
         return "Api(<local>)"
 
-    def call(self, method, route, body=None, timeout=15):
+    def call(self, method, route, body=None, timeout=15, once=False):
+        """once=True: do not repeat it after a 502 or a 504 either, because a second copy would do harm."""
         data = json.dumps(body).encode() if body is not None else None
         last = None
         for i in range(self.retries):
@@ -71,22 +74,43 @@ class Api:
             except urllib.error.HTTPError as e:
                 last = "HTTP %d" % e.code
                 e.close()
+                if once and e.code in (502, 504):   # a gateway gave up waiting: the request may have gone through
+                    raise ServiceError(last, uncertain=True) from None
                 if e.code not in (429, 502, 503, 504):
                     raise ServiceError(last) from None
-            except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
+            except (OSError, http.client.HTTPException) as e:   # also a cut reply and, before Python 3.10, a slow one
                 reason = getattr(e, "reason", e)
                 last = type(reason).__name__
                 # never repeat a POST that may already have been accepted
                 if method != "GET" and not isinstance(reason, ConnectionRefusedError):
-                    raise ServiceError(last) from None
+                    # urllib wraps in URLError what fails before the reply: only a cut or a timeout there leaves a doubt
+                    never_left = isinstance(e, urllib.error.URLError) and not isinstance(reason, (ConnectionError, TimeoutError, socket.timeout))
+                    raise ServiceError(last, uncertain=not never_left) from None
             except ValueError:
-                raise ServiceError("response is not JSON") from None
+                raise ServiceError("response is not JSON", uncertain=method != "GET") from None
             if i + 1 < self.retries:
                 time.sleep(self.backoff * (2 ** i))
         raise ServiceError(last or "failed")
 
+    def _data(self, route, kinds):
+        """The "data" of a reply. A reply without it is an error: it does not mean that there is nothing."""
+        reply = self.call("GET", route)
+        data = reply.get("data") if isinstance(reply, dict) else None
+        if not isinstance(data, kinds):
+            raise ServiceError("unexpected reply from the service: no session data in it")
+        return data
+
     def active_sessions(self):
-        return (self.call("GET", "/api/session/active") or {}).get("data") or {}
+        active = self._data("/api/session/active", (dict, list))
+        if not all(isinstance(sid, str) for sid in active):
+            raise ServiceError("unexpected reply from the service: the active sessions are not a list of ids")
+        return active
 
     def session(self, sid):
-        return (self.call("GET", session_path(sid)) or {}).get("data") or {}
+        """The record of a session, or None if it has just ended: not found, and no longer active."""
+        try:
+            return self._data(session_path(sid), dict)
+        except ServiceError as e:
+            if str(e) == "HTTP 404" and sid not in self.active_sessions():
+                return None
+            raise
