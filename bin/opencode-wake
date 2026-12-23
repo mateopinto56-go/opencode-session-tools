@@ -7,6 +7,7 @@ The tool calls no model itself, but the message starts the agent, which uses you
       [--origin ID] [--daily-cap 6] [--debounce-min 15] [--if-busy queue|skip]
       [--key KEY] [--key-hours 24] [--dry-run] [--json]
 
+--after-line looks at complete lines. The last one also counts without a newline once the file stops growing, or when --timeout ends.
 Guards, in order: debounce (only with --origin ID, the session that caused the event: if it is the same as
 --session, it is not woken again within --debounce-min of its last message), daily cap per session, idempotency key, then busy check (queue the message or skip).
 Runs wait for each other from the guards to the send; --timeout covers only the wait for the event (0, the default, is no limit).
@@ -56,6 +57,7 @@ def wait_event(args, poll=0.5):
                 return "file %s exists" % args.after_file
         elif args.after_line:
             f, rx = args.after_line
+            chunk = ""
             try:
                 if os.path.getsize(f) < pos:   # truncated or rewritten: start over
                     pos, carry = 0, ""
@@ -78,7 +80,11 @@ def wait_event(args, poll=0.5):
                 pass
         else:
             return "manual"
-        if deadline and time.time() > deadline:
+        late = deadline and time.time() > deadline
+        # nothing new since the last look: the writer may have ended without a newline
+        if carry and (late or not chunk) and re.search(args.after_line[1], carry):
+            return carry[:300]
+        if late:
             return None
         time.sleep(poll)
 

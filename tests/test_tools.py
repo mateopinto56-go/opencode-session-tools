@@ -263,7 +263,7 @@ class Wake(Base):
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-pid", "99999", "--after-file", self.tmp / "x")
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertEqual(self.posts(), [])
-    def _wait_with_writes(self, log, rx, pieces, **const):
+    def _wait_with_writes(self, log, rx, pieces, timeout=None, **const):
         # deterministic: each poll's sleep appends the next piece, so every piece lands in its own read
         import importlib.machinery, importlib.util, types
         from unittest import mock
@@ -273,7 +273,7 @@ class Wake(Base):
         def sleep(_):
             if not pieces: raise TimeoutError("no match")
             with open(log, "a") as fh: fh.write(pieces.pop(0))
-        args = types.SimpleNamespace(after_pid=None, after_file=None, after_line=(str(log), rx), timeout=None)
+        args = types.SimpleNamespace(after_pid=None, after_file=None, after_line=(str(log), rx), timeout=timeout)
         for k, v in const.items(): setattr(ow, k, v)
         search = ow.re.search
         def spy(rx_, line, *a): self.searched.append(line); return search(rx_, line, *a)
@@ -296,6 +296,14 @@ class Wake(Base):
         log = self.tmp / "app.log"; log.write_text("old\n")
         with self.assertRaises(TimeoutError):
             self._wait_with_writes(log, "^BUILD FAILED$", ["BUILD FAILED", " TEMPORARILY\n"])
+    def test_after_line_matches_a_last_line_without_a_newline(self):
+        # the program wrote its last line, for example with printf, and ended: no newline will come
+        log = self.tmp / "app.log"; log.write_text("old\n")
+        self.assertEqual(self._wait_with_writes(log, "^BUILD FAILED$", ["fine\nBUILD FAILED", ""]), "BUILD FAILED")
+    def test_after_line_reads_the_last_line_before_it_gives_up(self):
+        log = self.tmp / "app.log"; log.write_text("old\n")
+        with mock.patch("time.time", side_effect=[0, 0, 99]):   # the start, the first look, and past the timeout
+            self.assertEqual(self._wait_with_writes(log, "^BUILD FAILED$", ["BUILD FAILED"], timeout=10), "BUILD FAILED")
     def test_after_line_empty_pattern_needs_new_data(self):
         # nothing written: an empty tail must not match a pattern such as ^$
         log = self.tmp / "app.log"; log.write_text("old\n")
