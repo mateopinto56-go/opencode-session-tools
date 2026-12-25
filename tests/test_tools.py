@@ -168,6 +168,9 @@ class Client(Base):
         with self.assertRaises(ost_client.ServiceError):
             ost_client.Api(self.svc)
 
+    def test_repr_hides_credential(self):
+        self.assertNotIn(PASSWORD, repr(ost_client.Api(self.svc)))
+
     def test_malformed_service_file_shape_is_a_clean_error(self):
         for content in ('[1, 2]', '{"url": "%s", "password": null}' % self.fake.url):
             self.svc.write_text(content)
