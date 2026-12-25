@@ -146,6 +146,15 @@ class Client(Base):
         finally:
             sink.close(); red.close()
 
+    def test_a_proxy_in_the_environment_never_gets_the_credentials(self):
+        proxy = Sink()
+        try:
+            env = {"http_proxy": proxy.url, "HTTP_PROXY": proxy.url, "no_proxy": "", "NO_PROXY": ""}
+            r = self.run_tool("session-cap", "--cap", "1", env=env)
+            self.assertEqual((r.returncode, proxy.seen), (0, []), r.stderr)
+        finally:
+            proxy.close()
+
     def test_session_id_is_validated_and_encoded(self):
         self.assertEqual(ost_client.session_path("sess-A_1", "/prompt"), "/api/session/sess-A_1/prompt")
         for bad in ("", "a/b", "../x", "a b", "a?x=1", "a%2fb", "x\n", None):
@@ -245,7 +254,23 @@ class Wake(Base):
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--dry-run")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("dry-run", r.stdout)
 
+    def logged(self, ago, times=1, **more):
+        """A log with messages sent some minutes ago."""
+        log = self.tmp / "state" / "wake-log.jsonl"; log.parent.mkdir(exist_ok=True)
+        ts = (dt.datetime.now() - dt.timedelta(minutes=ago)).isoformat()
+        log.write_text((json.dumps({"ts": ts, "session": "sess-a", "result": "sent", **more}) + "\n") * times)
+
+    def test_default_guards_are_the_ones_in_the_help(self):
+        wake = lambda *args: self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", *args).stdout.split()[0]
+        for ago, result in ((23 * 60, "duplicate-key"), (25 * 60, "sent")):
+            self.logged(ago, key="k1"); self.assertEqual(wake("--key", "k1"), result, ago)
+        for ago, result in ((14, "debounced"), (16, "sent")):
+            self.logged(ago); self.assertEqual(wake("--origin", "sess-a"), result, ago)
+        for times, result in ((5, "sent"), (6, "daily-cap")):
+            self.logged(0, times); self.assertEqual(wake(), result, times)
+
     def test_daily_cap(self):
+        self.logged(24 * 60, 2)   # yesterday does not count
         for _ in range(2):
             self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--daily-cap", "2")
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--daily-cap", "2")
@@ -274,12 +299,12 @@ class Wake(Base):
 
     def test_after_file_waits_then_sends(self):
         trigger = self.tmp / "done.flag"
-        threading.Timer(0.7, lambda: trigger.write_text("x")).start()
+        threading.Timer(1.5, lambda: trigger.write_text("x")).start()
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-file", trigger, "--timeout", "20")
-        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertTrue(trigger.exists(), "it did not wait")
 
     def test_after_line_matches_regex(self):
-        log = self.tmp / "app.log"; log.write_text("old ERROR line\n")
+        log = self.tmp / "app.log"; log.write_text("BUILD FAILED before\n")
         done = threading.Event()
 
         def keep_writing():
@@ -295,7 +320,7 @@ class Wake(Base):
         finally:
             done.set()
             writer.join()
-        self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("BUILD FAILED", self.posts()[-1][2]["text"])
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("BUILD FAILED now", self.posts()[-1][2]["text"])
 
     def test_after_pid_zero_and_combined_triggers_are_usage_errors(self):
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-pid", "0")
@@ -571,6 +596,7 @@ class GoalResume(Base):
         r = self.run_tool("opencode-goal-resume", "sess-p", "sess-ok")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("resumed: sess-p", r.stdout); self.assertIn('skip (reply does not say "goal paused"): sess-ok', r.stdout)
+        self.assertEqual([line.split("\t")[1] for line in (self.tmp / "state" / "resumed.log").read_text().splitlines()], ["sess-p"])
         resumes = [p for p in self.posts() if p[2].get("text") == "resume"]
         self.assertEqual([p[1] for p in resumes], ["/api/session/sess-p/command"])
 
@@ -832,8 +858,12 @@ class QuotaWait(unittest.TestCase):
         self.assertEqual((info["wait_seconds"], info["source"]), (30, "no-data"))
 
     def test_cli_runs_command_once_after_zero_wait(self):
-        r = self.run_cli("--until", "+0", "--margin", "0", "--", "sh", "-c", "exit 4")
-        self.assertEqual(r.returncode, 4)
+        out = Path(tempfile.mkdtemp()) / "runs.txt"
+        r = self.run_cli("--until", "+0", "--margin", "0", "--", "sh", "-c", 'echo x >> "$1"; exit 4', "sh", out)
+        self.assertEqual((r.returncode, out.read_text()), (4, "x\n"))
+
+    def test_cli_default_margin_is_the_one_in_the_readme(self):
+        self.assertEqual(json.loads(self.run_cli("--until", "+30", "--dry-run", "--json").stdout)["wait_seconds"], 150)
 
     def test_cli_shows_the_wait_before_waiting_when_output_is_a_file(self):
         out = Path(tempfile.mkdtemp()) / "out.txt"
