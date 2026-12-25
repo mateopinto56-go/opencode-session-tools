@@ -1,5 +1,6 @@
 -- Keep README links and images usable without copying repository files.
 -- Raw HTML is dropped here (RawBlock/RawInline); unsafe URL schemes are dropped here.
+-- Relative links are copied as written: in the README, write them from the top of the repository, without a leading /, .. or spaces.
 local source = assert(os.getenv("PAGES_SOURCE_URL"))
 local function scheme(url) return url:match("^%s*([%a][%w+.-]*):") end
 local function relative(url)
