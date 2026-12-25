@@ -18,12 +18,12 @@ jobs:
           persist-credentials: false
       - name: Install Pandoc
         run: sudo apt-get update && sudo apt-get install -y pandoc
-      - name: A link that the page would break stops the build
+      - name: A link not written from the top of the repository stops the build
         run: |
           page() { printf '%s' "$1" | PAGES_SOURCE_URL=x pandoc --from=gfm-raw_html --lua-filter=scripts/pages-links.lua 2>&1; }
-          for link in /docs/a.md ../a.md docs/../../a.md '..#x' 'docs/a b.md' '?tab=1' 'docs\\a.md'; do
-            page "[x](<$link>)" | grep "not written from the top" || { echo "link not stopped: $link"; exit 1; }
-            page "![x](<$link>)" | grep "not written from the top" || { echo "image not stopped: $link"; exit 1; }
+          for link in /docs/a.md ../a.md docs/../../a.md %2E%2e/a.md '..#x' 'docs/a b.md' '?tab=1' 'docs\\a.md'; do
+            ! out=$(page "[x](<$link>)") && grep "not written from the top" <<< "$out" || { echo "link not stopped: $link"; exit 1; }
+            ! out=$(page "![x](<$link>)") && grep "not written from the top" <<< "$out" || { echo "image not stopped: $link"; exit 1; }
           done
           page '[x](docs/a.md#b) [x](a%20b..md) [x](#b) [x](https://example.com/../a) ![x](docs/a.svg)'
       - name: Build README documentation

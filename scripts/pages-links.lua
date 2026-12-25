@@ -5,9 +5,9 @@ local function scheme(url) return url:match("^%s*([%a][%w+.-]*):") end
 local function relative(url)
   return not (scheme(url) or url:match("^%s*//") or url:match("^#"))
 end
--- Relative links are copied as written: one that the page would break stops the build.
+-- Relative links are copied as written, so they must be written from the top of the repository: any other form stops the build, even one that GitHub would open.
 local function plain(url)
-  if url:match("^[/?]") or url:match("[%s\\]") or ("/" .. url:match("^[^?#]*") .. "/"):find("/../", 1, true) then
+  if url:match("^[/?]") or url:match("[ \t\r\n\\]") or ("/" .. url:match("^[^?#]*"):gsub("%%2[eE]", ".") .. "/"):find("/../", 1, true) then
     error("README link not written from the top of the repository: " .. url)
   end
   return url
