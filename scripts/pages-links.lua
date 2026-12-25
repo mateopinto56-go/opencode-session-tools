@@ -1,10 +1,16 @@
 -- Keep README links and images usable without copying repository files.
 -- Raw HTML is dropped here (RawBlock/RawInline); unsafe URL schemes are dropped here.
--- Relative links are copied as written: in the README, write them from the top of the repository, without a leading /, .. or spaces.
 local source = assert(os.getenv("PAGES_SOURCE_URL"))
 local function scheme(url) return url:match("^%s*([%a][%w+.-]*):") end
 local function relative(url)
   return not (scheme(url) or url:match("^%s*//") or url:match("^#"))
+end
+-- Relative links are copied as written: one that the page would break stops the build.
+local function plain(url)
+  if url:match("^[/?]") or url:match("[%s\\]") or ("/" .. url:match("^[^?#]*") .. "/"):find("/../", 1, true) then
+    error("README link not written from the top of the repository: " .. url)
+  end
+  return url
 end
 -- Links: http(s), mailto. Images: https only (the CSP blocks the rest). Directories resolve to /blob/main/<dir>, which GitHub redirects to the tree.
 local function safe(url, image)
@@ -15,12 +21,12 @@ local function safe(url, image)
 end
 function Link(link)
   if not safe(link.target) then return link.content end
-  if relative(link.target) then link.target = source .. "/blob/main/" .. link.target end
+  if relative(link.target) then link.target = source .. "/blob/main/" .. plain(link.target) end
   return link
 end
 function Image(image)
   if image.src:match("^%s*#") or not safe(image.src, true) then return image.caption end
-  if relative(image.src) then image.src = source .. "/raw/refs/heads/main/" .. image.src end
+  if relative(image.src) then image.src = source .. "/raw/refs/heads/main/" .. plain(image.src) end
   return image
 end
 function RawBlock() return {} end
