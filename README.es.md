@@ -8,6 +8,16 @@ Las herramientas no llaman a un modelo por sí mismas, pero un mensaje de `openc
 
 Tres hablan con la **API de servicio local** de OpenCode (solo loopback). `quota-wait` funciona sola y no contacta con OpenCode. No necesitan nada más que Python.
 
+## Pruébalo con una sola orden
+
+```sh
+uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/opencode-session-tools/v0.2.0/bin/quota-wait --until +2 --margin 0 -- echo 'quota is back'
+```
+
+Espera dos segundos y ejecuta la orden una vez. Necesitas [uv](https://docs.astral.sh/uv/); no hay que clonar nada. Vale para `quota-wait`; las otras tres comparten un módulo y necesitan el clon de abajo.
+
+![Terminal: quota-wait espera dos segundos y ejecuta una orden, salida 0](docs/demo.gif)
+
 | Herramienta | Qué hace |
 | --- | --- |
 | `bin/opencode-wake` | Envía, o encola si la sesión está ocupada, un mensaje a una sesión cuando ocurre un evento (termina un proceso, aparece un archivo, coincide una línea de un registro). Tiene frenos: antirrebote para eventos causados por la propia sesión (solo si pasas `--origin` con el ID de la sesión que causó el evento), tope diario por sesión y clave de idempotencia. |
