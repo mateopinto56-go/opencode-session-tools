@@ -43,7 +43,7 @@ def state_dir():
 
 
 class Api:
-    def __init__(self, path=None, retries=3, backoff=0.5):
+    def __init__(self, path=None, retries=3):
         info = json.loads(Path(path or service_file()).read_text())
         if not isinstance(info, dict):
             raise ServiceError("the service file must hold a JSON object")
@@ -56,15 +56,11 @@ class Api:
             raise ServiceError("the service file has a password that is not a string")
         token = base64.b64encode(("opencode:" + password).encode()).decode()
         self._headers = {"Authorization": "Basic " + token, "Content-Type": "application/json"}
-        self.retries, self.backoff = retries, backoff
-
-    def __repr__(self):
-        return "Api(<local>)"
+        self.retries = retries
 
     def call(self, method, route, body=None, timeout=15, once=False):
         """once=True: do not repeat it after a 502 or a 504 either, because a second copy would do harm."""
         data = json.dumps(body).encode() if body is not None else None
-        last = None
         for i in range(self.retries):
             try:
                 req = urllib.request.Request(self._url + route, data=data, method=method, headers=self._headers)
@@ -89,8 +85,8 @@ class Api:
             except ValueError:
                 raise ServiceError("response is not JSON", uncertain=method != "GET") from None
             if i + 1 < self.retries:
-                time.sleep(self.backoff * (2 ** i))
-        raise ServiceError(last or "failed")
+                time.sleep(0.5 * 2 ** i)
+        raise ServiceError(last)
 
     def _data(self, route, kinds):
         """The "data" of a reply. A reply without it is an error: it does not mean that there is nothing."""

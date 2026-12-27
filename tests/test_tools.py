@@ -1,4 +1,4 @@
-import base64, contextlib, datetime as dt, http.server, io, json, os, pty, select, signal, subprocess, sys, tempfile, threading, time, unittest
+import base64, contextlib, datetime as dt, http.server, importlib.machinery, importlib.util, io, json, os, pty, select, signal, subprocess, sys, tempfile, threading, time, types, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -10,7 +10,27 @@ import ost_client  # noqa: E402
 PASSWORD = "test-password"
 
 
-class Fake:
+def load(name):
+    """A program in bin/ as a module (they have no .py extension)."""
+    loader = importlib.machinery.SourceFileLoader(name.replace("-", "_"), str(BIN / name))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader)); loader.exec_module(module)
+    return module
+
+
+class Server:
+    """A local HTTP server in a thread of its own."""
+
+    def __init__(self, handler, host="127.0.0.1"):
+        handler.log_message = lambda *a: None
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = "http://%s:%d" % (host, self.server.server_address[1])
+
+    def close(self):
+        self.server.shutdown(); self.server.server_close()
+
+
+class Fake(Server):
     """A fake local OpenCode service that records requests."""
 
     def __init__(self):
@@ -23,9 +43,6 @@ class Fake:
         outer = self
 
         class H(http.server.BaseHTTPRequestHandler):
-            def log_message(self, *a):
-                pass
-
             def _auth(self):
                 want = "Basic " + base64.b64encode(("opencode:" + PASSWORD).encode()).decode()
                 if self.headers.get("Authorization") != want:
@@ -62,12 +79,7 @@ class Fake:
                     return self._send({"message": "Goal paused" if sid in outer.paused else "Goal active"})
                 return self._send({"ok": True})
 
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        self.url = "http://127.0.0.1:%d" % self.server.server_address[1]
-
-    def close(self):
-        self.server.shutdown(); self.server.server_close()
+        super().__init__(H)
 
 
 class Base(unittest.TestCase):
@@ -88,7 +100,7 @@ class Base(unittest.TestCase):
         return [r for r in self.fake.requests if r[0] == "POST"]
 
 
-class Sink:
+class Sink(Server):
     """A second local server that records the headers it receives (the redirect target)."""
 
     def __init__(self):
@@ -96,40 +108,24 @@ class Sink:
         self.seen = []
 
         class H(http.server.BaseHTTPRequestHandler):
-            def log_message(self, *a):
-                pass
-
             def do_GET(self):
                 outer.seen.append(dict(self.headers)); self.send_response(200); self.end_headers(); self.wfile.write(b"{}")
 
             do_POST = do_GET
 
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        self.url = "http://localhost:%d" % self.server.server_address[1]
-
-    def close(self):
-        self.server.shutdown(); self.server.server_close()
+        super().__init__(H, "localhost")
 
 
-class Redirector:
+class Redirector(Server):
     def __init__(self, target):
         class H(http.server.BaseHTTPRequestHandler):
-            def log_message(self, *a):
-                pass
-
             def do_GET(self):
                 self.send_response(302); self.send_header("Location", target + self.path); self.end_headers()
 
             def do_POST(self):
                 self.rfile.read(int(self.headers.get("Content-Length", 0))); self.do_GET()
 
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        self.url = "http://127.0.0.1:%d" % self.server.server_address[1]
-
-    def close(self):
-        self.server.shutdown(); self.server.server_close()
+        super().__init__(H)
 
 
 class Client(Base):
@@ -145,6 +141,15 @@ class Client(Base):
             self.assertEqual(sink.seen, [], "the redirect target must receive no request at all")
         finally:
             sink.close(); red.close()
+
+    def test_a_proxy_in_the_environment_never_gets_the_credentials(self):
+        proxy = Sink()
+        try:
+            env = {"http_proxy": proxy.url, "HTTP_PROXY": proxy.url, "no_proxy": "", "NO_PROXY": ""}
+            r = self.run_tool("session-cap", "--cap", "1", env=env)
+            self.assertEqual((r.returncode, proxy.seen), (0, []), r.stderr)
+        finally:
+            proxy.close()
 
     def test_session_id_is_validated_and_encoded(self):
         self.assertEqual(ost_client.session_path("sess-A_1", "/prompt"), "/api/session/sess-A_1/prompt")
@@ -245,7 +250,23 @@ class Wake(Base):
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--dry-run")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("dry-run", r.stdout)
 
+    def logged(self, ago, times=1, **more):
+        """A log with messages sent some minutes ago."""
+        log = self.tmp / "state" / "wake-log.jsonl"; log.parent.mkdir(exist_ok=True)
+        ts = (dt.datetime.now() - dt.timedelta(minutes=ago)).isoformat()
+        log.write_text((json.dumps({"ts": ts, "session": "sess-a", "result": "sent", **more}) + "\n") * times)
+
+    def test_default_guards_are_the_ones_in_the_help(self):
+        wake = lambda *args: self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", *args).stdout.split()[0]
+        for ago, result in ((23 * 60, "duplicate-key"), (25 * 60, "sent")):
+            self.logged(ago, key="k1"); self.assertEqual(wake("--key", "k1"), result, ago)
+        for ago, result in ((14, "debounced"), (16, "sent")):
+            self.logged(ago); self.assertEqual(wake("--origin", "sess-a"), result, ago)
+        for times, result in ((5, "sent"), (6, "daily-cap")):
+            self.logged(0, times); self.assertEqual(wake(), result, times)
+
     def test_daily_cap(self):
+        self.logged(24 * 60, 2)   # yesterday does not count
         for _ in range(2):
             self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--daily-cap", "2")
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--daily-cap", "2")
@@ -274,12 +295,12 @@ class Wake(Base):
 
     def test_after_file_waits_then_sends(self):
         trigger = self.tmp / "done.flag"
-        threading.Timer(0.7, lambda: trigger.write_text("x")).start()
+        threading.Timer(1.5, lambda: trigger.write_text("x")).start()
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-file", trigger, "--timeout", "20")
-        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertTrue(trigger.exists(), "it did not wait")
 
     def test_after_line_matches_regex(self):
-        log = self.tmp / "app.log"; log.write_text("old ERROR line\n")
+        log = self.tmp / "app.log"; log.write_text("BUILD FAILED before\n")
         done = threading.Event()
 
         def keep_writing():
@@ -295,7 +316,7 @@ class Wake(Base):
         finally:
             done.set()
             writer.join()
-        self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("BUILD FAILED", self.posts()[-1][2]["text"])
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("BUILD FAILED now", self.posts()[-1][2]["text"])
 
     def test_after_pid_zero_and_combined_triggers_are_usage_errors(self):
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-pid", "0")
@@ -303,16 +324,10 @@ class Wake(Base):
         r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-pid", "99999", "--after-file", self.tmp / "x")
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertEqual(self.posts(), [])
-    def _module(self):
-        import importlib.machinery, importlib.util
-        spec = importlib.util.spec_from_loader("ow", importlib.machinery.SourceFileLoader("ow", str(BIN / "opencode-wake")))
-        ow = importlib.util.module_from_spec(spec); spec.loader.exec_module(ow)
-        return ow
     def _wait_with_writes(self, log, rx, pieces, timeout=None, **const):
         # deterministic: each poll's sleep appends the next piece, so every piece lands in its own read
-        import types
         from unittest import mock
-        ow = self._module()
+        ow = load("opencode-wake")
         pieces = list(pieces)
         def sleep(_):
             if not pieces: raise TimeoutError("no match")
@@ -559,7 +574,7 @@ class Wake(Base):
             self.assertEqual(r.returncode, 2, r.stdout + r.stderr); self.assertIn("invalid session id", r.stderr)
 
     def test_process_state_that_means_ended(self):
-        ow = self._module()
+        ow = load("opencode-wake")
         for state, ended in ((b"Z\n", True), (b"Z+\n", True), (b"Zs\n", True), (b"Zl\n", False), (b"Zsl+\n", False), (b"S\n", False), (b"", False)):
             with self.subTest(state=state), mock.patch.object(ow.subprocess, "run", return_value=mock.Mock(stdout=state)):
                 self.assertEqual(ow.is_zombie(1), ended)
@@ -571,6 +586,7 @@ class GoalResume(Base):
         r = self.run_tool("opencode-goal-resume", "sess-p", "sess-ok")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("resumed: sess-p", r.stdout); self.assertIn('skip (reply does not say "goal paused"): sess-ok', r.stdout)
+        self.assertEqual([line.split("\t")[1] for line in (self.tmp / "state" / "resumed.log").read_text().splitlines()], ["sess-p"])
         resumes = [p for p in self.posts() if p[2].get("text") == "resume"]
         self.assertEqual([p[1] for p in resumes], ["/api/session/sess-p/command"])
 
@@ -717,12 +733,6 @@ class SessionCap(Base):
         self.svc.write_text(json.dumps({"url": "http://127.0.0.1:1", "password": "x"}))
         self.assertEqual(self.run_tool("session-cap").returncode, 3)
 
-    def test_invalid_match_regex_is_usage_error(self):
-        self.fake.active = {"a": {}}
-        r = self.run_tool("session-cap", "--match", "(")
-        self.assertEqual(r.returncode, 2, r.stderr)
-        self.assertNotIn("Traceback", r.stderr)
-
     def test_wait_that_could_never_end_is_a_usage_error(self):
         self.fake.active = {"a": {}, "b": {}}
         cases = [("--cap", "0"), ("--cap=-1",), ("--cap", "2", "--max-min", "nan"), ("--cap", "2", "--max-min=-1"),
@@ -752,7 +762,7 @@ class SessionCap(Base):
         self.assertEqual((r.returncode, json.loads(r.stdout)["working"]), (1, 1))
 
     def test_match_that_does_not_compile_is_a_usage_error(self):
-        for rx in ("a{4294967296}", "(" * 1000, "a{" + "9" * 4301 + "}"):
+        for rx in ("(", "a{4294967296}", "(" * 1000, "a{" + "9" * 4301 + "}"):
             r = self.run_tool("session-cap", "--match", rx)
             self.assertEqual(r.returncode, 2, r.stderr[-300:]); self.assertNotIn("Traceback", r.stderr)
 
@@ -778,10 +788,7 @@ class SessionCap(Base):
 class QuotaWait(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        import importlib.machinery, importlib.util
-        loader = importlib.machinery.SourceFileLoader("quota_wait", str(BIN / "quota-wait"))
-        spec = importlib.util.spec_from_loader(loader.name, loader)
-        cls.m = importlib.util.module_from_spec(spec); loader.exec_module(cls.m)
+        cls.m = load("quota-wait")
 
     def test_available_account_means_no_wait(self):
         self.assertEqual(self.m.ready_at([{"windows": [{"exhausted": False}]}], 0), 0.0)
@@ -819,21 +826,23 @@ class QuotaWait(unittest.TestCase):
         return subprocess.run([sys.executable, str(BIN / "quota-wait"), *map(str, args)], capture_output=True, text=True, timeout=timeout)
 
     def test_cli_dry_run_reports_wait_and_caps_it(self):
-        f = Path(tempfile.mkdtemp()) / "a.json"
-        f.write_text(json.dumps([{"name": "secret-name", "windows": [{"exhausted": True, "resetAt": int((time.time() + 99999) * 1000)}]}]))
+        f = self.accounts(json.dumps([{"name": "secret-name", "windows": [{"exhausted": True, "resetAt": int((time.time() + 99999) * 1000)}]}]))
         r = self.run_cli("--accounts", f, "--max-wait", "100", "--margin", "5", "--dry-run", "--json")
         info = json.loads(r.stdout)
         self.assertEqual(info["wait_seconds"], 105); self.assertNotIn("secret-name", r.stdout)
 
     def test_cli_no_data_falls_back(self):
-        f = Path(tempfile.mkdtemp()) / "a.json"
-        f.write_text(json.dumps([{"windows": [{"exhausted": True}]}]))
+        f = self.accounts(json.dumps([{"windows": [{"exhausted": True}]}]))
         info = json.loads(self.run_cli("--accounts", f, "--no-data", "30", "--margin", "0", "--dry-run", "--json").stdout)
         self.assertEqual((info["wait_seconds"], info["source"]), (30, "no-data"))
 
     def test_cli_runs_command_once_after_zero_wait(self):
-        r = self.run_cli("--until", "+0", "--margin", "0", "--", "sh", "-c", "exit 4")
-        self.assertEqual(r.returncode, 4)
+        out = Path(tempfile.mkdtemp()) / "runs.txt"
+        r = self.run_cli("--until", "+0", "--margin", "0", "--", "sh", "-c", 'echo x >> "$1"; exit 4', "sh", out)
+        self.assertEqual((r.returncode, out.read_text()), (4, "x\n"))
+
+    def test_cli_default_margin_is_the_one_in_the_readme(self):
+        self.assertEqual(json.loads(self.run_cli("--until", "+30", "--dry-run", "--json").stdout)["wait_seconds"], 150)
 
     def test_cli_shows_the_wait_before_waiting_when_output_is_a_file(self):
         out = Path(tempfile.mkdtemp()) / "out.txt"

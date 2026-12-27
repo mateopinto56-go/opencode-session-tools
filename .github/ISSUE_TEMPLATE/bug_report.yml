@@ -60,5 +60,3 @@ body:
     id: context
     attributes:
       label: Additional context
-    validations:
-      required: false

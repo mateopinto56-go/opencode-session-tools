@@ -16,13 +16,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..
 from ost_client import Api, ServiceError  # noqa: E402
 
 
-def count(api, match=None):
+def count(api, match):
     active = api.active_sessions()
     if not match:
         return len(active)
-    rx = re.compile(match, re.I)
     records = [r for r in map(api.session, active) if r is not None]
-    return sum(1 for r in records if rx.search(json.dumps(r, ensure_ascii=False)))
+    return sum(1 for r in records if match.search(json.dumps(r, ensure_ascii=False)))
 
 
 def main(argv=None):
@@ -47,7 +46,7 @@ def main(argv=None):
         ap.error("--poll must be a number of seconds from 0 to 1000000000")
     if a.match:
         try:
-            re.compile(a.match)
+            a.match = re.compile(a.match, re.I)
         except (re.error, OverflowError, RecursionError, ValueError) as e:   # the ways compiling a bad pattern fails
             ap.error("--match is not a valid regular expression: %s" % e)
     deadline = time.time() + a.max_min * 60 if a.max_min else None
