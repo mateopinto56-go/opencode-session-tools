@@ -21,8 +21,8 @@ This waits two seconds and then runs the command once. You need [uv](https://doc
 | Tool | What it does |
 | --- | --- |
 | `bin/opencode-wake` | Send, or queue if the session is busy, a message to a session when an event happens (a process ends, a file appears, a log line matches). Has guards: debounce for self-caused events (only when you pass `--origin` with the ID of the session that caused the event), a daily cap per session, an idempotency key. |
-| `bin/opencode-goal-resume` | Resume paused goals (for example after a server restart), only on OpenCode versions that have a `goal` command and return its status text in a JSON reply. It asks the goal status first and resumes a session only when that reply contains "goal paused"; it never creates or changes goals. The API published in December 2026 returns no text for commands: there, nothing is resumed and the tool reports an error and exits with 1. |
-| `bin/quota-wait` | Sleep once (no polling) until the expected quota reset, plus a margin (120 s by default), from a JSON file with reset times or from `--until`, then run a command once (right away if an account is already available). The wait before the margin is capped at 6 hours by default (`--max-wait`): if the reset is later than the cap plus the margin, the command runs before quota is back. Without reset data it waits 30 minutes (`--no-data`) plus the margin. `--margin` can be negative, to start a little early (`--margin=-30`); if it is longer than the wait, the command runs right away. A command that is not found is reported before the wait (exit code 127). While the command runs, SIGTERM, SIGHUP and SIGINT sent to `quota-wait` are passed on to it and to the processes it started, and the exit code is 128 plus the signal; with `nohup`, SIGHUP stays ignored. If the signal goes to the whole process group, as with `timeout` or systemd, the command receives it twice. Ctrl-C reaches the command as if you had run it directly. |
+| `bin/opencode-goal-resume` | Resume paused goals, for example after a server restart. It never creates or changes goals. It needs an OpenCode version whose `goal` command returns its status as text: see [when it resumes](#when-opencode-goal-resume-resumes). |
+| `bin/quota-wait` | Sleep once (no polling) until the expected quota reset (6 hours at most by default), plus a margin, then run a command once. See [how it waits](#how-quota-wait-waits). |
 | `bin/session-cap` | Read-only count of sessions working right now against a cap (`--cap`, or `SESSION_CAP`; 10 by default), with optional `--wait`, which needs a cap of 1 or more and has no time limit unless you set `--max-min`. Run it before launching one more parallel agent. |
 
 ## Install
@@ -73,6 +73,22 @@ session-cap --cap 8 --wait --max-min 30 && ./launch-agent.sh
 Before running these, replace `session-example`, `12345`, `./run-job.sh` and `./launch-agent.sh` with your own session ID, process ID and scripts (the two scripts are not in this repository). **The `quota-wait` line sleeps about 6 hours** with the example accounts file: every account there is exhausted until 2030, so the wait is the `--max-wait` cap (21600 s by default) plus `--margin`. Add `--dry-run` before `--` to print the wait without sleeping or running the command.
 
 Exit codes are documented in each tool's `--help` (for example `opencode-wake`: 10 means a guard skipped the message, 124 means the wait timed out).
+
+## How `quota-wait` waits
+
+- It sleeps once (no polling) until the expected quota reset, plus a margin (120 s by default), then runs a command once (right away if an account is already available). It takes the reset time from a JSON file with reset times or from `--until`.
+- The wait before the margin is capped at 6 hours by default (`--max-wait`): if the reset is later than the cap plus the margin, the command runs before quota is back.
+- Without reset data it waits 30 minutes (`--no-data`) plus the margin.
+- `--margin` can be negative, to start a little early (`--margin=-30`); if it is longer than the wait, the command runs right away.
+- A command that is not found is reported before the wait (exit code 127).
+- While the command runs, SIGTERM, SIGHUP and SIGINT sent to `quota-wait` are passed on to it and to the processes it started, and the exit code is 128 plus the signal; with `nohup`, SIGHUP stays ignored.
+- If the signal goes to the whole process group, as with `timeout` or systemd, the command receives it twice. Ctrl-C reaches the command as if you had run it directly.
+
+## When `opencode-goal-resume` resumes
+
+- Resume paused goals (for example after a server restart), only on OpenCode versions that have a `goal` command and return its status text in a JSON reply.
+- It asks the goal status first and resumes a session only when that reply contains "goal paused"; it never creates or changes goals.
+- The API published in December 2026 returns no text for commands: there, nothing is resumed and the tool reports an error and exits with 1.
 
 ## Limits
 
