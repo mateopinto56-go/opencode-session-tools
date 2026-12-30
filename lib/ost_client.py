@@ -44,7 +44,12 @@ def state_dir():
 
 class Api:
     def __init__(self, path=None, retries=3):
-        info = json.loads(Path(path or service_file()).read_text())
+        path = Path(path or service_file())
+        try:
+            text = path.read_text()
+        except FileNotFoundError:
+            raise ServiceError("is OpenCode running? No service file at %s (OPENCODE_SERVICE_JSON changes the path)" % path) from None
+        info = json.loads(text)
         if not isinstance(info, dict):
             raise ServiceError("the service file must hold a JSON object")
         url = str(info["url"]).rstrip("/")
