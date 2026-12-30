@@ -24,7 +24,7 @@ The same command runs in CI on every pull request. Please make sure it passes be
 
 ## Finding something to work on
 
-Issues labelled [good first issue](https://github.com/mateopinto56-go/opencode-session-tools/labels/good%20first%20issue) are small and self-contained. Each one says which file to look at and how to check the result. Leave a comment if you want to take one, so nobody duplicates work.
+If you want to take an open issue, leave a comment there first, so nobody duplicates work. For anything else, open an issue with your idea.
 
 ## Pull requests
 
