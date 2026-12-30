@@ -7,7 +7,13 @@
 <title>$pagetitle$</title>
 <meta name="description" content="$description$">
 <link rel="canonical" href="$canonical$">
-<style>
+<meta property="og:type" content="website">
+<meta property="og:title" content="$pagetitle$">
+<meta property="og:description" content="$description$">
+<meta property="og:url" content="$canonical$">
+$if(image)$<meta property="og:image" content="$image$">
+<meta name="twitter:card" content="summary_large_image">
+$endif$<style>
 body{margin:0;background:#fbfbfa;color:#1b1f23;font:18px/1.6 system-ui,sans-serif}
 main{max-width:38rem;margin:0 auto;padding:2.5rem 1.25rem 4rem;overflow-wrap:break-word}
 h1{font-size:2.4rem;line-height:1.12;letter-spacing:-.015em;margin:1.25rem 0 1rem;text-wrap:balance}
