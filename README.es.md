@@ -16,7 +16,7 @@ uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/opencode-se
 
 Espera dos segundos y ejecuta la orden una vez. Necesitas [uv](https://docs.astral.sh/uv/); no hay que clonar nada. Vale para `quota-wait`; las otras tres comparten un módulo y necesitan el clon de abajo.
 
-![Terminal: quota-wait espera dos segundos y ejecuta una orden, salida 0](docs/demo.gif)
+![Terminal: quota-wait espera dos segundos y después ejecuta la orden, que escribe quota is back](docs/demo.gif)
 
 | Herramienta | Qué hace |
 | --- | --- |

@@ -16,7 +16,7 @@ uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/opencode-se
 
 This waits two seconds and then runs the command once. You need [uv](https://docs.astral.sh/uv/); there is nothing to clone. It works for `quota-wait`; the other three tools share a module and need the clone below.
 
-![Terminal: quota-wait waits two seconds and runs a command, exit 0](docs/demo.gif)
+![Terminal: quota-wait waits two seconds and then runs the command, which prints quota is back](docs/demo.gif)
 
 | Tool | What it does |
 | --- | --- |
