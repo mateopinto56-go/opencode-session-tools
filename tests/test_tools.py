@@ -36,6 +36,7 @@ class Fake(Server):
     def __init__(self):
         self.active = {}
         self.sessions = {}
+        self.missing = {}   # the sessions that do not exist, with the code that OpenCode answers: 404, or 400 if the ID does not start with ses
         self.paused = set()
         self.requests = []
         self.active_delay = 0
@@ -61,7 +62,10 @@ class Fake(Server):
                     time.sleep(outer.active_delay)
                     return self._send({"data": outer.active})
                 if self.path.startswith("/api/session/"):
-                    return self._send({"data": outer.sessions.get(self.path.rsplit("/", 1)[1], {})})
+                    sid = self.path.rsplit("/", 1)[1]
+                    if sid in outer.missing:
+                        self.send_response(outer.missing[sid]); self.end_headers(); return
+                    return self._send({"data": outer.sessions.get(sid, {})})
                 self.send_response(404); self.end_headers()
 
             def do_POST(self):
@@ -172,7 +176,7 @@ class Client(Base):
         self.assertNotIn(PASSWORD, repr(ost_client.Api(self.svc)))
 
     def test_malformed_service_file_shape_is_a_clean_error(self):
-        for content in ('[1, 2]', '{"url": "%s", "password": null}' % self.fake.url):
+        for content in ('[1, 2]', '{"url": "%s", "password": null}' % self.fake.url, "{}", '{"url": 1}', "not json"):
             self.svc.write_text(content)
             with self.assertRaises(ost_client.ServiceError):
                 ost_client.Api(self.svc)
@@ -182,6 +186,7 @@ class Client(Base):
             r = self.run_tool("session-cap")
             self.assertEqual(r.returncode, 3, r.stderr)
             self.assertNotIn("Traceback", r.stderr)
+            self.assertIn("the service file", r.stderr)
 
     def test_wrong_password_is_an_error(self):
         self.svc.write_text(json.dumps({"url": self.fake.url, "password": "nope"}))
@@ -348,7 +353,7 @@ class Wake(Base):
         def spy(rx_, line, *a): self.searched.append(line); return search(rx_, line, *a)
         self.searched = []
         with mock.patch.object(ow.time, "sleep", sleep), mock.patch.object(ow.re, "search", spy):
-            return ow.wait_event(args)
+            return ow.wait_event(args, ow.size(log))
     def test_after_line_matches_a_line_written_in_two_pieces(self):
         log = self.tmp / "app.log"; log.write_text("old\n")
         self.assertEqual(self._wait_with_writes(log, "^BUILD FAILED$", ["BUILD FA", "ILED\n"]), "BUILD FAILED")
@@ -576,11 +581,69 @@ class Wake(Base):
             with self.subTest(path=path.name):
                 r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-line", path, "x", "--timeout", "1")
                 self.assertEqual(r.returncode, want, r.stdout + r.stderr)
+                self.assertEqual("does not exist yet" in r.stderr, want == 124)
 
     def test_invalid_session_id_is_reported_before_the_wait(self):
         for extra in (("--after-file", self.tmp / "never", "--timeout", "1"), ("--dry-run",)):
             r = self.run_tool("opencode-wake", "--session", "sess a", "--message", "hi", *extra)
             self.assertEqual(r.returncode, 2, r.stdout + r.stderr); self.assertIn("invalid session id", r.stderr)
+
+    def test_a_session_that_does_not_exist_is_said_before_the_wait(self):
+        self.fake.missing = {"ses_typo": 404, "session-example": 400}
+        for sid in self.fake.missing:
+            for args in (("--after-file", self.tmp / "never", "--timeout", "2"), ("--dry-run",), ()):
+                with self.subTest(sid=sid, args=args):
+                    r = self.run_tool("opencode-wake", "--session", sid, "--message", "hi", "--json", *args)
+                    self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                    self.assertIn("no session with this ID", json.loads(r.stdout)["reason"])
+        self.assertEqual(self.posts(), [])
+
+    def test_a_session_deleted_during_the_wait_is_said(self):
+        self.fake.missing = {}
+        trigger = self.tmp / "done.flag"
+        H = self.fake.server.RequestHandlerClass; get = H.do_GET
+
+        def do_GET(h):   # it exists on the check before the wait, and not after it
+            get(h); self.fake.missing = {"ses_a": 404}; trigger.write_text("x")
+        H.do_GET = do_GET
+        r = self.run_tool("opencode-wake", "--session", "ses_a", "--message", "hi", "--after-file", trigger, "--timeout", "20")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("no session with this ID", r.stdout)
+        self.assertEqual(self.posts(), [])
+
+    def test_a_log_that_cannot_be_written_is_said_before_the_wait(self):
+        blocker = self.tmp / "not-a-dir"; blocker.write_text("x")
+        r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-file", self.tmp / "never", "--timeout", "2",
+                          env={"OPENCODE_TOOLS_STATE": str(blocker)})
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_opencode_down_at_the_start_is_said_and_the_wait_goes_on(self):
+        good, trigger = self.svc.read_text(), self.tmp / "done.flag"
+        self.svc.write_text(json.dumps({"url": "http://127.0.0.1:1", "password": "x"}))
+        cmd = [sys.executable, str(BIN / "opencode-wake"), "--session", "sess-a", "--message", "hi", "--after-file", str(trigger), "--timeout", "20"]
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env)
+        notice = p.stderr.readline()
+        self.svc.write_text(good); trigger.write_text("x")   # OpenCode is started, and then the event happens
+        out, err = p.communicate(timeout=60)
+        self.assertIn("is OpenCode running? Nothing answers at http://127.0.0.1:1.", notice)
+        self.assertEqual((p.returncode, len(self.posts())), (0, 1), out + err)
+
+    def test_a_line_written_during_the_checks_counts(self):
+        log = self.tmp / "app.log"; log.write_text("old\n")
+        H = self.fake.server.RequestHandlerClass; get = H.do_GET
+
+        def do_GET(h):
+            with open(log, "a") as fh:
+                fh.write("BUILD FAILED\n")
+            H.do_GET = get
+            get(h)
+        H.do_GET = do_GET
+        r = self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-line", log, "BUILD FAILED", "--timeout", "3")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_a_process_that_was_not_running_is_not_said_to_have_ended(self):
+        p = subprocess.Popen(["true"]); p.wait()
+        self.run_tool("opencode-wake", "--session", "sess-a", "--message", "hi", "--after-pid", p.pid, "--timeout", "10")
+        self.assertIn("process %d was not running when the wait started" % p.pid, self.posts()[-1][2]["text"])
 
     def test_process_state_that_means_ended(self):
         ow = load("opencode-wake")
