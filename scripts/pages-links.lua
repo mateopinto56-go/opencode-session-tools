@@ -29,5 +29,10 @@ function Image(image)
   if relative(image.src) then image.src = source .. "/raw/refs/heads/main/" .. plain(image.src) end
   return image
 end
+-- A short command stays on one line: a browser cuts --history after its hyphens.
+function Code(code)
+  if #code.text < 25 then code.classes = { "short" } end
+  return code
+end
 function RawBlock() return {} end
 function RawInline() return {} end
