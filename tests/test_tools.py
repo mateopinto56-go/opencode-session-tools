@@ -222,6 +222,15 @@ class Client(Base):
         with self.assertRaises(ost_client.ServiceError):
             ost_client.Api(self.svc, retries=1).call("GET", "/api/session/active", timeout=0.2)
 
+    def test_what_is_repeated_after_a_connection_error(self):
+        """A GET always. A POST only if nobody was listening: a cut one may have been accepted."""
+        cut, refused = (ost_client.urllib.error.URLError(e) for e in (ConnectionResetError(), ConnectionRefusedError()))
+        for method, error, sleeps in (("GET", cut, [0.5, 1.0]), ("GET", refused, [0.5, 1.0]), ("POST", refused, [0.5, 1.0]), ("POST", cut, [])):
+            with self.subTest(method=method, error=error), mock.patch.object(ost_client._OPENER, "open", side_effect=error) as tries, \
+                 mock.patch.object(ost_client.time, "sleep") as sleep, self.assertRaises(ost_client.ServiceError):
+                ost_client.Api(self.svc, retries=3).call(method, "/api/x")
+            self.assertEqual([c.args[0] for c in sleep.call_args_list], sleeps); self.assertEqual(tries.call_count, len(sleeps) + 1)
+
 
 class Wake(Base):
     def test_sends_message_to_idle_session(self):
@@ -578,6 +587,21 @@ class Wake(Base):
         for state, ended in ((b"Z\n", True), (b"Z+\n", True), (b"Zs\n", True), (b"Zl\n", False), (b"Zsl+\n", False), (b"S\n", False), (b"", False)):
             with self.subTest(state=state), mock.patch.object(ow.subprocess, "run", return_value=mock.Mock(stdout=state)):
                 self.assertEqual(ow.is_zombie(1), ended)
+        for error in (FileNotFoundError("ps"), subprocess.TimeoutExpired("ps", 5)):   # ps cannot tell: keep waiting
+            with self.subTest(error=error), mock.patch.object(ow.subprocess, "run", side_effect=error):
+                self.assertEqual(ow.is_zombie(1), False)
+
+    def test_ps_runs_on_one_look_of_every_ten(self):
+        ow, sleeps = load("opencode-wake"), []
+
+        def sleep(seconds):
+            sleeps.append(seconds)
+            if len(sleeps) == 21:
+                raise KeyboardInterrupt
+        args = types.SimpleNamespace(timeout=0, after_pid=os.getpid(), after_file=None, after_line=None)
+        with mock.patch.object(ow, "is_zombie", return_value=False) as ps, mock.patch.object(ow.time, "sleep", sleep), self.assertRaises(KeyboardInterrupt):
+            ow.wait_event(args)
+        self.assertEqual(ps.call_count, 3)
 
 
 class GoalResume(Base):
