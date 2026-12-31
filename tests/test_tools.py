@@ -592,16 +592,16 @@ class Wake(Base):
                 self.assertEqual(ow.is_zombie(1), False)
 
     def test_ps_runs_on_one_look_of_every_ten(self):
-        ow, sleeps = load("opencode-wake"), []
+        ow, sleeps, looks = load("opencode-wake"), [], []
 
         def sleep(seconds):
             sleeps.append(seconds)
             if len(sleeps) == 21:
                 raise KeyboardInterrupt
         args = types.SimpleNamespace(timeout=0, after_pid=os.getpid(), after_file=None, after_line=None)
-        with mock.patch.object(ow, "is_zombie", return_value=False) as ps, mock.patch.object(ow.time, "sleep", sleep), self.assertRaises(KeyboardInterrupt):
+        with mock.patch.object(ow, "is_zombie", side_effect=lambda pid: looks.append(len(sleeps))), mock.patch.object(ow.time, "sleep", sleep), self.assertRaises(KeyboardInterrupt):
             ow.wait_event(args)
-        self.assertEqual(ps.call_count, 3)
+        self.assertEqual(looks, [0, 10, 20])
 
 
 class GoalResume(Base):
