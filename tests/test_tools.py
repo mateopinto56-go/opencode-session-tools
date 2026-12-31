@@ -621,6 +621,8 @@ class GoalResume(Base):
         r = self.run_tool("opencode-goal-resume", "sess-p")
         self.assertEqual(r.returncode, 1)
         self.assertIn("error:", r.stderr)
+        self.assertIn("is OpenCode running? No service file at", r.stderr)
+        self.assertNotIn("Errno", r.stderr)
         self.assertNotIn("Traceback", r.stderr)
 
     def test_undecodable_file_flag_is_2(self):

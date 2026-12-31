@@ -7,7 +7,13 @@
 <title>$pagetitle$</title>
 <meta name="description" content="$description$">
 <link rel="canonical" href="$canonical$">
-<style>
+<meta property="og:type" content="website">
+<meta property="og:title" content="$pagetitle$">
+<meta property="og:description" content="$description$">
+<meta property="og:url" content="$canonical$">
+$if(image)$<meta property="og:image" content="$image$">
+<meta name="twitter:card" content="summary_large_image">
+$endif$<style>
 body{margin:0;background:#fbfbfa;color:#1b1f23;font:18px/1.6 system-ui,sans-serif}
 main{max-width:38rem;margin:0 auto;padding:2.5rem 1.25rem 4rem;overflow-wrap:break-word}
 h1{font-size:2.4rem;line-height:1.12;letter-spacing:-.015em;margin:1.25rem 0 1rem;text-wrap:balance}
@@ -27,7 +33,7 @@ th,td{padding:.65rem 1.25rem .65rem 0;border-bottom:1px solid #d3d9de;text-align
 th:last-child,td:last-child{padding-right:0}
 blockquote{margin:1.5rem 0;padding:0 0 0 1.1rem;border-left:3px solid #1b1f23}
 :focus-visible{outline:3px solid #d97a00;outline-offset:2px}
-@media(max-width:40rem){th,td{padding-right:.9rem}tr:has(>:nth-child(2):last-child)>*{display:block;padding-right:0}tr:has(>:nth-child(2):last-child)>:first-child{border:0;padding-bottom:0}}
+@media(max-width:40rem){th,td{padding-right:.9rem}tr:has(>:nth-child(2):last-child)>*{display:block;padding-right:0}tr:has(>:nth-child(2):last-child)>:first-child{border:0;padding-bottom:0}thead tr:has(>:nth-child(2):last-child)>*{display:inline;border:0;font-size:.85rem}thead tr:has(>:nth-child(2):last-child)>:first-child::after{content:" · "}}
 </style>
 </head>
 <body>
