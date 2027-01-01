@@ -49,10 +49,13 @@ class Api:
             text = path.read_text()
         except FileNotFoundError:
             raise ServiceError("is OpenCode running? No service file at %s (OPENCODE_SERVICE_JSON changes the path)" % path) from None
-        info = json.loads(text)
-        if not isinstance(info, dict):
-            raise ServiceError("the service file must hold a JSON object")
-        url = str(info["url"]).rstrip("/")
+        try:
+            info = json.loads(text)
+        except ValueError:
+            info = None
+        if not isinstance(info, dict) or not isinstance(info.get("url"), str):
+            raise ServiceError('the service file %s must hold a JSON object with a "url"' % path)
+        url = info["url"].rstrip("/")
         if not re.match(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$", url):
             raise ServiceError("the service is not local (only 127.0.0.1 or localhost is allowed)")
         self._url = url
@@ -82,6 +85,8 @@ class Api:
             except (OSError, http.client.HTTPException) as e:   # also a cut reply and, before Python 3.10, a slow one
                 reason = getattr(e, "reason", e)
                 last = type(reason).__name__
+                if isinstance(reason, ConnectionRefusedError):
+                    last = "is OpenCode running? Nothing answers at %s" % self._url
                 # never repeat a POST that may already have been accepted
                 if method != "GET" and not isinstance(reason, ConnectionRefusedError):
                     # urllib wraps in URLError what fails before the reply: only a cut or a timeout there leaves a doubt
@@ -108,10 +113,11 @@ class Api:
         return active
 
     def session(self, sid):
-        """The record of a session, or None if it has just ended: not found, and no longer active."""
+        """The record of a session, or None if there is none: not found, and not active.
+        OpenCode answers 400, not 404, to an ID that cannot be one of its own (they start with ses)."""
         try:
             return self._data(session_path(sid), dict)
         except ServiceError as e:
-            if str(e) == "HTTP 404" and sid not in self.active_sessions():
+            if str(e) in ("HTTP 400", "HTTP 404") and sid not in self.active_sessions():
                 return None
             raise

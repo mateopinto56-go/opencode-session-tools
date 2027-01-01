@@ -7,14 +7,17 @@ The tool calls no model itself, but the message starts the agent, which uses you
       [--origin ID] [--daily-cap 6] [--debounce-min 15] [--if-busy queue|skip]
       [--key KEY] [--key-hours 24] [--dry-run] [--json]
 
---after-line looks at complete lines. The last one also counts without a newline once the file stops growing, or when --timeout ends.
-A line of more than 1,048,576 characters may be dropped without being searched.
+Before the wait it checks that the log can be written and that OpenCode has the session. If it does not have it, nothing is waited
+for (exit code 1). If OpenCode does not answer, a notice says so and the wait goes on: it may be running when the event happens.
+--after-line looks at complete lines written after the start. The last one also counts without a newline once the file stops growing, or
+when --timeout ends. A line of more than 1,048,576 characters may be dropped without being searched.
 Guards, in order: debounce (only with --origin ID, the session that caused the event: if it is the same as
 --session, it is not woken again within --debounce-min of its last message), daily cap per session, idempotency key, then busy check (queue the message or skip).
 If the reply to the send is lost, the message may have arrived: a notice says so, the exit code is 1 and the guards count it, so
 the same --key is not sent again (--key-hours 0 sends it anyway).
+--dry-run waits for the event, checks the session and the guards, and sends nothing. It does not check that the log can be written.
 Runs wait for each other from the guards to the send; --timeout covers only the wait for the event (0, the default, is no limit).
-Exit codes: 0 sent, queued or dry run; 10 skipped by a guard; 124 timed out waiting; 1 service error; 2 usage.
+Exit codes: 0 sent, queued or dry run; 10 skipped by a guard; 124 timed out waiting; 1 service error, or OpenCode does not have the session; 2 usage.
 """
 import argparse, codecs, datetime as dt, fcntl, io, json, locale, os, re, subprocess, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
@@ -48,23 +51,25 @@ def is_zombie(pid):
     return out.strip().startswith(b"Z") and b"l" not in out
 
 
-def wait_event(args):
-    """Block until the trigger fires. Returns the event text, or None on timeout."""
+def size(path):
+    try:
+        return os.path.getsize(path)
+    except OSError:
+        return 0
+
+
+def wait_event(args, pos=0):
+    """Block until the trigger fires. Returns the event text, or None on timeout. --after-line reads its file from pos."""
     deadline = time.time() + args.timeout if args.timeout else None
-    pos, carry, looks = 0, "", 0
+    carry, looks = "", 0
     # like open(f, "r", errors="replace"), but it keeps for the next read a character, or a \r\n, that is not complete yet
     decoder = io.IncrementalNewlineDecoder(codecs.getincrementaldecoder(locale.getpreferredencoding(False))("replace"), True)
-    if args.after_line:
-        try:
-            pos = os.path.getsize(args.after_line[0])
-        except OSError:
-            pos = 0
     while True:
         if args.after_pid:
             try:
                 os.kill(args.after_pid, 0)
-            except ProcessLookupError:
-                return "process %d ended" % args.after_pid
+            except ProcessLookupError:   # on the first look nobody knows if it ended or if the number is wrong
+                return ("process %d ended" if looks else "process %d was not running when the wait started") % args.after_pid
             except PermissionError:
                 pass
             # it starts a process, so not on every look
@@ -164,17 +169,39 @@ def main(argv=None):
             print("%s %s%s" % (result, a.session, (" " + json.dumps(extra)) if extra else ""))
         return code
 
-    event = wait_event(a)
+    def ready_log():
+        log = state_dir() / "wake-log.jsonl"
+        if not a.dry_run:   # it writes nothing, so it must also work with a read-only state directory
+            open(log, "a").close()   # fail before sending: no guard would know about the message
+        return log
+
+    def no_session():
+        return finish("error", 1, reason="OpenCode has no session with this ID; `opencode session list` shows those of the project you run it in")
+
+    pos = size(a.after_line[0]) if a.after_line else 0   # before the checks, so that a line written meanwhile counts
+    if a.after_pid or a.after_file or a.after_line:   # what can be known now is said now, not hours later
+        try:
+            ready_log()
+        except OSError as e:
+            return finish("error", 1, reason=str(e)[:200])
+        try:
+            if Api(retries=1).session(a.session) is None:
+                return no_session()
+        except (ServiceError, OSError, ValueError) as e:
+            print("opencode-wake: the session cannot be checked now: %s. Waiting anyway, but if this is not solved when the event happens, "
+                  "the message will not be sent" % str(e)[:200], file=sys.stderr, flush=True)
+        if a.after_line and not os.path.exists(a.after_line[0]):
+            print("opencode-wake: %s does not exist yet: waiting for it to appear" % a.after_line[0], file=sys.stderr, flush=True)
+    event = wait_event(a, pos)
     if event is None:
         return finish("timeout", 124)
     try:
-        log = state_dir() / "wake-log.jsonl"
         # held until main returns, so overlapping runs cannot both pass the guards before either is logged
         # ponytail: one lock for all sessions; use one per session if a slow service makes runs queue up
-        if not a.dry_run:   # it writes nothing, so it must also work with a read-only state directory
+        if not a.dry_run:
             lock = open(state_dir() / "wake.lock", "w")
             fcntl.flock(lock, fcntl.LOCK_EX)
-            open(log, "a").close()   # fail before sending: no guard would know about the message
+        log = ready_log()   # again: hours may have passed
     except OSError as e:
         return finish("error", 1, reason=str(e)[:200])
     now = dt.datetime.now()
@@ -211,6 +238,8 @@ def main(argv=None):
         return finish("duplicate-key", 10, **({"delivery": "unknown"} if set(same) == {"unknown"} else {}))
     try:
         api = Api()
+        if api.session(a.session) is None:
+            return no_session()
         busy = a.session in api.active_sessions()
         if busy and a.if_busy == "skip":
             return finish("busy", 10)

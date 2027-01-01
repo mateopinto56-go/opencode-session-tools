@@ -11,7 +11,7 @@ Three of them talk to OpenCode's **local service API** (loopback only). `quota-w
 ## Try it with one command
 
 ```sh
-uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/opencode-session-tools/v0.2.0/bin/quota-wait --until +2 --margin 0 -- echo 'quota is back'
+uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/opencode-session-tools/v0.3.0/bin/quota-wait --until +2 --margin 0 -- echo 'quota is back'
 ```
 
 This waits two seconds and then runs the command once. You need [uv](https://docs.astral.sh/uv/); there is nothing to clone. It works for `quota-wait`; the other three tools share a module and need the clone below.
@@ -20,7 +20,7 @@ This waits two seconds and then runs the command once. You need [uv](https://doc
 
 | Tool | What it does |
 | --- | --- |
-| `bin/opencode-wake` | Send, or queue if the session is busy, a message to a session when an event happens (a process ends, a file appears, a log line matches). Has guards: debounce for self-caused events (only when you pass `--origin` with the ID of the session that caused the event), a daily cap per session, an idempotency key. |
+| `bin/opencode-wake` | Send, or queue if the session is busy, a message to a session when an event happens (a process ends, a file appears, a log line matches). Has guards: debounce for self-caused events (only when you pass `--origin` with the ID of the session that caused the event), a daily cap per session, an idempotency key. See [what it checks before the wait](#what-opencode-wake-checks-before-it-waits). |
 | `bin/opencode-goal-resume` | Resume paused goals, for example after a server restart. It never creates or changes goals. It needs an OpenCode version whose `goal` command returns its status as text: see [when it resumes](#when-opencode-goal-resume-resumes). |
 | `bin/quota-wait` | Sleep once (no polling) until the expected quota reset (6 hours at most by default), plus a margin, then run a command once. See [how it waits](#how-quota-wait-waits). |
 | `bin/session-cap` | Read-only count of sessions working right now against a cap (`--cap`, or `SESSION_CAP`; 10 by default), with optional `--wait`, which needs a cap of 1 or more and has no time limit unless you set `--max-min`. Run it before launching one more parallel agent. |
@@ -70,9 +70,21 @@ Only launch another agent if fewer than 8 are working:
 session-cap --cap 8 --wait --max-min 30 && ./launch-agent.sh
 ```
 
-Before running these, replace `session-example`, `12345`, `./run-job.sh` and `./launch-agent.sh` with your own session ID, process ID and scripts (the two scripts are not in this repository). **The `quota-wait` line sleeps about 6 hours** with the example accounts file: every account there is exhausted until 2030, so the wait is the `--max-wait` cap (21600 s by default) plus `--margin`. Add `--dry-run` before `--` to print the wait without sleeping or running the command.
+Before running these, replace `session-example`, `12345`, `./run-job.sh` and `./launch-agent.sh` with your own session ID, process ID and scripts (the two scripts are not in this repository). `opencode session list`, run in the folder of your project, shows the IDs of its sessions. **The `quota-wait` line sleeps about 6 hours** with the example accounts file: every account there is exhausted until 2030, so the wait is the `--max-wait` cap (21600 s by default) plus `--margin`. Add `--dry-run` before `--` to print the wait without sleeping or running the command.
 
 Exit codes are documented in each tool's `--help` (for example `opencode-wake`: 10 means a guard skipped the message, 124 means the wait timed out).
+
+## What `opencode-wake` checks before it waits
+
+- Its log can be written and OpenCode has the session. If not, it stops there with exit code 1: you do not find out hours later that the message could not arrive.
+- If OpenCode does not answer, a notice says so and the wait goes on, because OpenCode may be running when the event happens. If it is not, the message is not sent and the exit code is 1.
+- With `--after-line`, only the lines written after the start count. If the file does not exist yet, a notice says so.
+- With `--after-pid`, a process that is not running counts as ended, so the message is sent at once. The event written in the message then says that the process was not running when the wait started.
+- `--dry-run` waits for the event, checks the session and the guards, and sends nothing. It does not check that the log can be written. Without a trigger it answers at once, so it is a quick way to check a session ID:
+
+```sh
+opencode-wake --session session-example --message "test" --dry-run
+```
 
 ## How `quota-wait` waits
 

@@ -7,3 +7,4 @@ authors:
     given-names: "Mateo"
 repository-code: "https://github.com/mateopinto56-go/opencode-session-tools"
 license: "MIT"
+version: "0.3.0"

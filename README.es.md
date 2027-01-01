@@ -11,7 +11,7 @@ Tres hablan con la **API de servicio local** de OpenCode (solo loopback). `quota
 ## Pruébalo con una sola orden
 
 ```sh
-uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/opencode-session-tools/v0.2.0/bin/quota-wait --until +2 --margin 0 -- echo 'quota is back'
+uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/opencode-session-tools/v0.3.0/bin/quota-wait --until +2 --margin 0 -- echo 'quota is back'
 ```
 
 Espera dos segundos y ejecuta la orden una vez. Necesitas [uv](https://docs.astral.sh/uv/); no hay que clonar nada. Vale para `quota-wait`; las otras tres comparten un módulo y necesitan el clon de abajo.
@@ -20,7 +20,7 @@ Espera dos segundos y ejecuta la orden una vez. Necesitas [uv](https://docs.astr
 
 | Herramienta | Qué hace |
 | --- | --- |
-| `bin/opencode-wake` | Envía, o encola si la sesión está ocupada, un mensaje a una sesión cuando ocurre un evento (termina un proceso, aparece un archivo, coincide una línea de un registro). Tiene frenos: antirrebote para eventos causados por la propia sesión (solo si pasas `--origin` con el ID de la sesión que causó el evento), tope diario por sesión y clave de idempotencia. |
+| `bin/opencode-wake` | Envía, o encola si la sesión está ocupada, un mensaje a una sesión cuando ocurre un evento (termina un proceso, aparece un archivo, coincide una línea de un registro). Tiene frenos: antirrebote para eventos causados por la propia sesión (solo si pasas `--origin` con el ID de la sesión que causó el evento), tope diario por sesión y clave de idempotencia. Mira [qué comprueba antes de esperar](#qué-comprueba-opencode-wake-antes-de-esperar). |
 | `bin/opencode-goal-resume` | Reanuda goals en pausa, por ejemplo tras reiniciar el servidor. Nunca crea ni cambia goals. Necesita una versión de OpenCode cuyo comando `goal` devuelva su estado como texto: mira [cuándo los reanuda](#cuándo-reanuda-opencode-goal-resume). |
 | `bin/quota-wait` | Duerme una vez (sin sondeo) hasta la hora prevista de reinicio de la cuota (6 horas como mucho por defecto), más un margen, y después ejecuta un comando una vez. Mira [cómo espera](#cómo-espera-quota-wait). |
 | `bin/session-cap` | Cuenta, solo lectura, las sesiones que trabajan ahora frente a un tope (`--cap`, o `SESSION_CAP`; 10 por defecto), con `--wait` opcional, que necesita un tope de 1 o más y no tiene límite de tiempo si no pones `--max-min`. Úsalo antes de lanzar un agente paralelo más. |
@@ -70,9 +70,21 @@ Lanzar otro agente solo si trabajan menos de 8:
 session-cap --cap 8 --wait --max-min 30 && ./launch-agent.sh
 ```
 
-Antes de ejecutarlos, cambia `session-example`, `12345`, `./run-job.sh` y `./launch-agent.sh` por tu ID de sesión, tu ID de proceso y tus scripts (los dos scripts no están en este repositorio). **La línea de `quota-wait` duerme unas 6 horas** con el archivo de cuentas de ejemplo: todas las cuentas están agotadas hasta 2030, así que la espera es el tope `--max-wait` (21600 s por defecto) más `--margin`. Añade `--dry-run` antes de `--` para ver la espera sin dormir ni ejecutar la orden.
+Antes de ejecutarlos, cambia `session-example`, `12345`, `./run-job.sh` y `./launch-agent.sh` por tu ID de sesión, tu ID de proceso y tus scripts (los dos scripts no están en este repositorio). `opencode session list`, ejecutado en la carpeta de tu proyecto, muestra los ID de sus sesiones. **La línea de `quota-wait` duerme unas 6 horas** con el archivo de cuentas de ejemplo: todas las cuentas están agotadas hasta 2030, así que la espera es el tope `--max-wait` (21600 s por defecto) más `--margin`. Añade `--dry-run` antes de `--` para ver la espera sin dormir ni ejecutar la orden.
 
 Los códigos de salida están en el `--help` de cada herramienta (por ejemplo `opencode-wake`: 10 significa que un freno omitió el mensaje, 124 que se agotó la espera).
+
+## Qué comprueba `opencode-wake` antes de esperar
+
+- Que puede escribir en su registro y que OpenCode tiene la sesión. Si no, se detiene ahí con código 1: no te enteras horas después de que el mensaje no podía llegar.
+- Si OpenCode no responde, un aviso lo dice y la espera sigue, porque OpenCode puede estar en marcha cuando ocurra el evento. Si no lo está, el mensaje no se envía y el código es 1.
+- Con `--after-line` solo cuentan las líneas escritas después de empezar. Si el archivo aún no existe, un aviso lo dice.
+- Con `--after-pid`, un proceso que no está en marcha cuenta como terminado, así que el mensaje se envía al momento. El evento que va escrito en el mensaje dice entonces que el proceso no estaba en marcha al empezar la espera.
+- `--dry-run` espera al evento, comprueba la sesión y las guardas, y no envía nada. No comprueba si puede escribir en el registro. Sin evento responde al momento, así que sirve para comprobar un ID de sesión:
+
+```sh
+opencode-wake --session session-example --message "test" --dry-run
+```
 
 ## Cómo espera `quota-wait`
 

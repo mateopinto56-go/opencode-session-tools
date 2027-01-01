@@ -2,6 +2,41 @@
 
 What changed in each release, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
+## [v0.3.0](https://github.com/mateopinto56-go/opencode-session-tools/releases/tag/v0.3.0) - 2027-01-01
+
+`opencode-wake` says before the wait, not hours later, that a message cannot arrive. **The session must exist when the wait starts.** No message is sent that v0.2.0 would not have sent.
+
+### What was wrong
+
+`opencode-wake`
+
+- If OpenCode did not have the session, for example because of a typo in the ID, it waited for the event and only then ended with `HTTP 404` or `HTTP 400`. The message was never sent.
+- `--dry-run` took any ID with valid characters as good: it exited with 0 for a session that did not exist.
+- If OpenCode was not running when the wait started, or the log could not be written, nothing said so until the event happened.
+- `--after-line` waited for a file that did not exist without saying so.
+- `--after-pid` with a process that was not running, for example a wrong number, told the agent that the process had ended.
+
+The three tools that talk to OpenCode
+
+- If OpenCode was not running, they said `ConnectionRefusedError`, or `[Errno 2] No such file or directory` if there was no service file. If the service file had no `url`, the whole message was `'url'`.
+
+### What changes
+
+- Before the wait, `opencode-wake` checks that its log can be written and asks OpenCode for the session. If the log cannot be written, or if OpenCode does not have the session, it stops there with exit code 1. The question only reads: it starts no agent and uses no quota.
+- If OpenCode does not answer, or answers with an error, a notice on stderr says why and the wait goes on, because OpenCode may be running when the event happens.
+- It asks again when the event happens, before the send, and also in a dry run. A session that was deleted during the wait gets the same clear error.
+- With `--after-line`, a notice says that the file does not exist yet.
+- With `--after-pid` and a process that is not running, the message is still sent at once, but its event is now `process 12345 was not running when the wait started`.
+- The errors are now `is OpenCode running? Nothing answers at http://127.0.0.1:4096`, `is OpenCode running? No service file at PATH` and `the service file PATH must hold a JSON object with a "url"`.
+
+### What you need to do
+
+- If a script starts the wait first and creates the session later, create the session first.
+- If a script reads `ConnectionRefusedError`, or the `HTTP 404` of `opencode-wake` for a session that does not exist, change it: those texts are different now.
+- For a session that does not exist, the exit code of `opencode-wake` is 1 before the wait, not 10 (a guard) or 124 (timed out) after it, and 1 instead of 0 in a dry run. If a script reads those codes, check it.
+
+The tests run against a fake local service. The replies to an ID that does not exist follow the API that OpenCode publishes; this version has not been tested against a real OpenCode server.
+
 ## [v0.2.0](https://github.com/mateopinto56-go/opencode-session-tools/releases/tag/v0.2.0) - 2026-12-23
 
 Fixes a dry run that was not dry, messages that could be sent twice, counts that said "room" without knowing it, and a quota wait that could be skipped. All of them are present in v0.1.0. If you use it, update. **The dry run no longer says which goals are paused, an unreadable reply is now an error, some option values are now usage errors, and `opencode-wake` needs Linux or macOS.**
