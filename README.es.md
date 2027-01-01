@@ -80,7 +80,7 @@ Los códigos de salida están en el `--help` de cada herramienta (por ejemplo `o
 - Si OpenCode no responde, un aviso lo dice y la espera sigue, porque OpenCode puede estar en marcha cuando ocurra el evento. Si no lo está, el mensaje no se envía y el código es 1.
 - Con `--after-line` solo cuentan las líneas escritas después de empezar. Si el archivo aún no existe, un aviso lo dice.
 - Con `--after-pid`, un proceso que no está en marcha cuenta como terminado, así que el mensaje se envía al momento. El evento que va escrito en el mensaje dice entonces que el proceso no estaba en marcha al empezar la espera.
-- `--dry-run` espera al evento y hace las mismas comprobaciones, pero no envía nada. Sin evento responde al momento, así que sirve para comprobar un ID de sesión:
+- `--dry-run` espera al evento, comprueba la sesión y las guardas, y no envía nada. No comprueba si puede escribir en el registro. Sin evento responde al momento, así que sirve para comprobar un ID de sesión:
 
 ```sh
 opencode-wake --session session-example --message "test" --dry-run

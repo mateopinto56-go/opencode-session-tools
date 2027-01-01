@@ -15,7 +15,7 @@ Guards, in order: debounce (only with --origin ID, the session that caused the e
 --session, it is not woken again within --debounce-min of its last message), daily cap per session, idempotency key, then busy check (queue the message or skip).
 If the reply to the send is lost, the message may have arrived: a notice says so, the exit code is 1 and the guards count it, so
 the same --key is not sent again (--key-hours 0 sends it anyway).
---dry-run waits for the event and makes the same checks, but sends nothing.
+--dry-run waits for the event, checks the session and the guards, and sends nothing. It does not check that the log can be written.
 Runs wait for each other from the guards to the send; --timeout covers only the wait for the event (0, the default, is no limit).
 Exit codes: 0 sent, queued or dry run; 10 skipped by a guard; 124 timed out waiting; 1 service error, or OpenCode does not have the session; 2 usage.
 """

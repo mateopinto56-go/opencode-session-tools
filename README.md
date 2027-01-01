@@ -80,7 +80,7 @@ Exit codes are documented in each tool's `--help` (for example `opencode-wake`: 
 - If OpenCode does not answer, a notice says so and the wait goes on, because OpenCode may be running when the event happens. If it is not, the message is not sent and the exit code is 1.
 - With `--after-line`, only the lines written after the start count. If the file does not exist yet, a notice says so.
 - With `--after-pid`, a process that is not running counts as ended, so the message is sent at once. The event written in the message then says that the process was not running when the wait started.
-- `--dry-run` waits for the event and makes the same checks, but sends nothing. Without a trigger it answers at once, so it is a quick way to check a session ID:
+- `--dry-run` waits for the event, checks the session and the guards, and sends nothing. It does not check that the log can be written. Without a trigger it answers at once, so it is a quick way to check a session ID:
 
 ```sh
 opencode-wake --session session-example --message "test" --dry-run
